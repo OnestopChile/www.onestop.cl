@@ -8,17 +8,17 @@ const platforms = [['ps2', 'PlayStation 2', 'PS2', '#20359b', 'sobremesa', 2000]
   .map(([id, name, short, color, type, year]) => ({ id, name, short, color, type, year, maker: '', models: [], alias: '', games: 0 }) as unknown as Platform)
 const person = (id: number, name: string) => ({ id, name, region: 'Valparaíso', comuna: 'Viña del Mar', bio: '', created_at: now, rating: 5, ratings: 8, completed: 8, wishes: [] })
 const listing = (id: number, user_id: number, platform: string, title: string, price: number | null, o: Partial<Listing> = {}): Listing => ({
-  id, user_id, platform, title, price, kind: 'game', game_id: null, condition: 'bueno', completeness: 'completo', description: '', wants: '', accepts_trade: true, accepts_money: !!price, photos: [],
+  id, user_id, platform, title, price, kind: 'game', game_id: null, condition: 'bueno', completeness: 'completo', description: '', wants: '', accepts_trade: true, accepts_money: !!price, plan: 'snake', photos: [],
   status: 'active', created_at: now, year: null, user_name: 'Nico', region: 'Valparaíso', comuna: 'Viña del Mar', i_want: false, they_want: null, ...o })
 const items = [listing(1, 2, 'ps2', 'Silent Hill 2', 60000, { i_want: true }), listing(2, 2, 'n64', 'Super Mario 64', 30000), listing(3, 2, 'gba', 'Nintendo Game Boy Advance · SP', 45000, { kind: 'console', completeness: 'sin_caja' }),
   listing(4, 2, 'ps5', 'Elden Ring', 25000), listing(5, 2, 'ps2', 'God of War', 18000), listing(6, 2, 'switch', 'Metroid Dread', null), listing(7, 2, 'n64', 'Mario Kart 64', 28000), listing(8, 2, 'ps5', 'Gran Turismo 7', 22000)]
-const trade: Trade = { payment: null, shipments: [], my_address: '', their_address: '', dispute: null, test_payments: true, id: 1, status: 'pending', listing_id: 9, my_turn: true, i_done: false, they_done: false, i_rated: false, other: person(2, 'Nico'), messages: [],
+const trade: Trade = { fee_rate: 10, release_at: null, payment: null, shipments: [], my_address: '', their_address: '', dispute: null, test_payments: true, id: 1, status: 'pending', listing_id: 9, my_turn: true, i_done: false, they_done: false, i_rated: false, other: person(2, 'Nico'), messages: [],
   proposals: [{ id: 1, author_id: 2, cash: 0, cash_from: null, message: '¿Te tinca este cambio?', created_at: now, items: [listing(9, 1, 'switch', 'The Legend of Zelda: Tears of the Kingdom', null), items[0]] }] }
 function answer(path: string): unknown {
   if (path === '/api/me') return { user: { ...person(1, 'Tú'), email: '', phone: '' }, unread: 1, alerts: 1, latest: null }
   if (path.startsWith('/api/notifications')) return []
   if (path === '/api/platforms') return platforms
-  if (path.startsWith('/api/listings?')) return items
+  if (path.startsWith('/api/listings?')) return path.includes('plan=') ? [] : items
   if (path.startsWith('/api/listings/')) return { ...items[0], owner: person(2, 'Nico'), open_trade: null }
   return trade
 }

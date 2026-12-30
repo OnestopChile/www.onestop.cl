@@ -1,8 +1,8 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { GameList, PlatformList } from '../Picker.tsx'
-import { net, ACCESSORIES, COMPLETE, CONDITION, api, useSession, type Kind, type Listing } from '../lib.ts'
-import { Choice, Cover, Empty, Err, Icon, Loading } from '../ui.tsx'
+import { net, ACCESSORIES, BASE_FEE, COMPLETE, CONDITION, PLANS, api, feeRate, useSession, type Kind, type Listing } from '../lib.ts'
+import { Choice, Cover, FeeTable, Empty, Err, Icon, Loading } from '../ui.tsx'
 
 /** Reduce la foto y de paso elimina sus metadatos (ubicación incluida). */
 async function shrink(file: File): Promise<Blob> {
@@ -12,14 +12,14 @@ async function shrink(file: File): Promise<Blob> {
   c.getContext('2d')!.drawImage(img, 0, 0, c.width, c.height)
   return new Promise((ok, no) => c.toBlob(b => b ? ok(b) : no(new Error('No pudimos procesar la foto')), 'image/jpeg', 0.82))
 }
-type Draft = { category: string; kind: Kind; platform: string; game_id: string | null; title: string; condition: string; completeness: string; description: string; wants: string; accepts_trade: boolean; accepts_money: boolean; price: number | null; photos: string[] }
+type Draft = { plan: keyof typeof PLANS; category: string; kind: Kind; platform: string; game_id: string | null; title: string; condition: string; completeness: string; description: string; wants: string; accepts_trade: boolean; accepts_money: boolean; price: number | null; photos: string[] }
 
 export function Publish() {
   const { id } = useParams(), [params] = useSearchParams(), nav = useNavigate()
   const { platform, me } = useSession()
   const [d, set] = useState<Draft | null>(id ? null : {
     category: '', kind: ({ console: 'console', accessory: 'accessory' } as const)[params.get('tipo') as 'console'] ?? 'game', platform: params.get('consola') ?? '', game_id: params.get('juego'), title: params.get('titulo') ?? '',
-    condition: '', completeness: '', description: '', wants: '', accepts_trade: true, accepts_money: true, price: null, photos: [],
+    condition: '', completeness: '', description: '', wants: '', accepts_trade: true, accepts_money: true, price: null, plan: 'snake', photos: [],
   })
   const [error, setError] = useState(''), [busy, setBusy] = useState(false), [uploading, setUploading] = useState(0)
   useEffect(() => { if (id) api<Listing>(`/listings/${id}`).then(l => l.user_id === me!.id ? set({ ...l, category: l.kind === 'accessory' ? l.title.split(' · ')[0] : '', title: l.kind === 'game' ? l.title : l.title.split(' · ').slice(1).join(' · ') }) : setError('Esta publicación no es tuya'), e => setError(e.message)) }, [id])
@@ -66,6 +66,11 @@ export function Publish() {
         <label className="check"><input type="checkbox" checked={d.accepts_trade} onChange={e => up({ accepts_trade: e.target.checked })} />Cambio por juegos o consolas</label>
         <label className="check"><input type="checkbox" checked={d.accepts_money} onChange={e => up({ accepts_money: e.target.checked })} />Dinero</label></fieldset>
       {d.accepts_money && <Money label="Precio (opcional)" value={d.price} onChange={price => up({ price })} />}
+      <fieldset><legend>Nivel de publicación</legend><div className="plans">{(Object.keys(PLANS) as (keyof typeof PLANS)[]).map(k => { const x = PLANS[k]
+        return <label key={k} className={d.plan === k ? 'on' : ''}><input type="radio" name="plan" checked={d.plan === k} onChange={() => up({ plan: k })} />
+          <span><b>{x.name}</b><small>{x.detail}</small></span><em>{x.extra ? `${BASE_FEE}% + ${x.extra}%` : `${BASE_FEE}%`}</em></label> })}</div>
+        <small className="muted">La comisión se cobra solo sobre el dinero que recibas; los cambios sin dinero no pagan. {d.plan !== 'snake' && 'Después de publicar no podrás bajar de nivel.'}</small></fieldset>
+      {d.accepts_money && <FeeTable amount={d.price ?? 0} rate={feeRate(d.plan)} />}
       <details open={!!id}><summary>Agregar detalles (opcional)</summary><div>
         <label>Descripción<textarea rows={3} maxLength={1500} value={d.description} onChange={e => up({ description: e.target.value })} placeholder="Rayones, edición, región, accesorios…" /></label>
         {d.accepts_trade && <label>¿Qué te gustaría recibir?<textarea rows={2} maxLength={500} value={d.wants} onChange={e => up({ wants: e.target.value })} placeholder="RPG de Switch, algún Zelda, un control de PS5…" /></label>}

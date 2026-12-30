@@ -32,6 +32,7 @@ export function createApp(db: Db, opt: Options) {
   const ip = opt.clientIp ?? (() => 'local')
   const loginLimit = limiter(10, 15 * 60e3), signupLimit = limiter(10, 60 * 60e3), uploadLimit = limiter(80, 60 * 60e3)
   const writeLimit = limiter(60, 60e3)
+  let swept = 0
 
   app.onError((e, c) => {
     if (e instanceof ApiError) return c.json({ error: e.message, ...e.extra }, e.status)
@@ -55,6 +56,8 @@ export function createApp(db: Db, opt: Options) {
     c.set('me', sessionUser(db, tokenOf(c)))
     if (c.req.method !== 'GET' && !writeLimit(String(c.get('me') ?? ip(c)))) throw new ApiError(429, 'Vas muy rápido. Espera un momento.')
     c.header('Cache-Control', 'no-store')
+    // Cierra los tratos cuyo plazo venció, como máximo una vez por minuto.
+    if (Math.abs(Date.now() - swept) > 60_000) { swept = Date.now(); checkout.autoRelease(db) }
     await next()
   })
   const auth = (c: Context<Env>) => { const me = c.get('me'); if (!me) throw new ApiError(401, 'Inicia sesión para continuar'); return me }
@@ -144,7 +147,7 @@ export function createApp(db: Db, opt: Options) {
   app.get('/api/listings', c => {
     const q = c.req.query()
     return c.json(findListings(db, c.get('me'), {
-      q: q.q?.slice(0, 100), platform: q.platform, family: q.family, kind: q.kind, region: q.region, accepts: q.accepts,
+      q: q.q?.slice(0, 100), platform: q.platform, family: q.family, plan: q.plan, kind: q.kind, region: q.region, accepts: q.accepts,
       match: q.match === '1' && !!c.get('me'), before: int(q.before, 0, Number.MAX_SAFE_INTEGER), limit: 24,
     }))
   })
@@ -192,7 +195,7 @@ export function createApp(db: Db, opt: Options) {
   const action = (path: string, fn: (db: Db, me: number, id: number, b: Record<string, unknown>) => void) =>
     app.post(`/api/trades/:id/${path}`, async c => { const me = auth(c); fn(db, me, id(c), await body(c)); return c.json(view(me, id(c))) })
   action('counter', trades.counter); action('accept', trades.accept); action('close', trades.close)
-  action('complete', trades.complete); action('messages', trades.say); action('rating', trades.rate)
+  action('complete', (db, me, id) => { trades.complete(db, me, id); checkout.announceDeadline(db, id) }); action('messages', trades.say); action('rating', trades.rate)
   action('pay', (db, me, id) => checkout.pay(db, me, id, !!opt.testPayments))
   action('address', checkout.setAddress); action('ship', checkout.ship); action('dispute', checkout.dispute); action('solved', checkout.withdrawDispute)
 

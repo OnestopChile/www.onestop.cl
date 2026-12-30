@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
-import { CONDITION, HttpError, STATUS, ago, api, clp, place, useApi, useRemoteChange, useSession, type Listing, type Profile, type Trade, type TradeRow } from '../lib.ts'
-import { Choice, Cover, Empty, Err, Icon, Loading, Table, ask } from '../ui.tsx'
+import { BASE_FEE, CONDITION, HttpError, STATUS, feeOf, feeRate, ago, api, clp, place, useApi, useRemoteChange, useSession, type Listing, type Profile, type Trade, type TradeRow } from '../lib.ts'
+import { Choice, Cover, Empty, Err, FeeTable, Icon, Loading, Table, ask } from '../ui.tsx'
 import { Deal } from './Deal.tsx'
 import { Money } from './Publish.tsx'
 
@@ -49,6 +49,7 @@ function Builder({ mine, theirs, other, initial, locked, noItems, needItems, sub
     <section><h2>Dinero</h2>
       <Choice label="¿Alguien suma dinero?" value={o.cash_from ?? 'no'} options={[['no', 'Nadie'], ['me', 'Yo pago'], ['them', `${other} paga`]]} onChange={v => set({ ...o, cash_from: v === 'no' ? null : v })} />
       {o.cash_from && <Money label="Monto" value={o.cash} onChange={n => set({ ...o, cash: n ?? 0 })} />}
+      {o.cash_from && <p className="muted small">Gms4All descuenta una comisión desde {BASE_FEE}% a quien recibe el dinero{o.cash_from === 'them' && o.cash > 0 ? `: recibirías ${clp(o.cash - feeOf(o.cash, Math.max(BASE_FEE, ...mine.filter(l => o.items.includes(l.id)).map(l => feeRate(l.plan)))))}` : ''}.</p>}
       {needItems && <p className="muted small">{other} busca cambios: el dinero solo puede acompañar a un juego o consola.</p>}</section>
     <label>Mensaje (opcional)<textarea rows={2} maxLength={600} value={o.message} onChange={e => set({ ...o, message: e.target.value })} placeholder="Está impecable, lo jugué una vez…" /></label>
     <Err>{error}</Err>
@@ -92,7 +93,7 @@ const EVENT: Record<string, [string, string]> = {
   accepted: ['Aceptaste el trato', 'aceptó el trato'], rejected: ['Rechazaste la propuesta', 'rechazó la propuesta'], cancelled: ['Cancelaste el trato', 'canceló el trato'],
   received: ['Diste tu conformidad', 'dio su conformidad'], paid: ['Pagaste: el dinero quedó retenido', 'pagó: el dinero quedó retenido'],
   address: ['Indicaste tu dirección', 'indicó su dirección'], shipped: ['Registraste tu envío', 'registró su envío'], meet: ['Elegiste entregar en persona', 'eligió entregar en persona'],
-  dispute: ['Informaste un problema', 'informó un problema'], solved: ['Retiraste el problema', 'retiró el problema'], completed: ['Trato completado', 'completó el trato'], gone: ['Se cerró: ya lo intercambiaste con otra persona', 'ya intercambió lo publicado con otra persona'],
+  auto: ['Se cumplió el plazo sin problemas informados', ''], dispute: ['Informaste un problema', 'informó un problema'], solved: ['Retiraste el problema', 'retiró el problema'], completed: ['Trato completado', 'completó el trato'], gone: ['Se cerró: ya lo intercambiaste con otra persona', 'ya intercambió lo publicado con otra persona'],
 }
 export function TradePage() {
   const { id } = useParams(), { me, refresh } = useSession()
@@ -118,6 +119,7 @@ export function TradePage() {
     <h1><Link to={`/u/${t.other.id}`}>{name}</Link></h1>
     <p><Status t={t} /> {place(t.other) && <span className="muted small">{place(t.other)}</span>}</p>
     <div className="deal"><Table p={p} me={me!.id} other={name} />{p.message && <p className="pre quote">{p.author_id === me!.id ? 'Tú' : name}: {p.message}</p>}</div>
+    {t.status === 'pending' && p.cash > 0 && p.cash_from !== me!.id && <FeeTable amount={p.cash} rate={t.fee_rate} />}
     <Err>{err}</Err>
     {t.my_turn && <div className="actions main">
       <button className="btn cta" disabled={busy} onClick={() => act('accept', { proposal_id: p.id, ack_edited: ack })}>{ack ? 'Lo revisé, aceptar igual' : 'Aceptar trato'}</button>
@@ -125,11 +127,11 @@ export function TradePage() {
       <button className="btn ghost" disabled={busy} onClick={async () => { if (await ask('¿Rechazar esta propuesta? El trato se cierra.', 'Rechazar')) act('close') }}>Rechazar</button></div>}
     {t.status === 'pending' && !t.my_turn && <div className="actions main"><Link className="btn ghost" to="contraoferta">Mejorar mi propuesta</Link><button className="btn ghost" disabled={busy} onClick={async () => { if (await ask('¿Retirar tu propuesta? El trato se cierra.', 'Retirar')) act('close') }}>Retirar</button></div>}
     {t.status === 'accepted' && <Deal t={t} me={me!.id} act={act} busy={busy} />}
-    {t.status === 'completed' && <p className="note">Trato completado.{t.payment?.status === 'released' && ` El pago de ${clp(t.payment.amount)} fue liberado.`}</p>}
+    {t.status === 'completed' && <p className="note">Trato completado.{t.payment?.status === 'released' && (t.payment.payer_id === me!.id ? ` Tu pago de ${clp(t.payment.amount)} fue liberado.` : ` Se liberaron ${clp(t.payment.amount - t.payment.fee)} (${clp(t.payment.amount)} menos ${clp(t.payment.fee)} de comisión).`)}</p>}
     {t.status === 'completed' && !t.i_rated && <Rate name={name} onSend={b => act('rating', b)} />}
     <section><h2>Mensajes</h2><ol className="feed">{feed.map(f => 'p' in f && f.p
       ? <li key={f.k} className="ev"><b>{f.p.author_id === me!.id ? 'Tú' : name}</b> {f.n === 0 ? (f.p.author_id === me!.id ? 'hiciste' : 'hizo') + ' la primera oferta' : (f.p.author_id === me!.id ? 'enviaste' : 'envió') + ' una nueva propuesta'}: {summary(f.p, me!.id)}{f.p.message && f.p !== p && <> “{f.p.message}”</>} <small>· {ago(f.at)}</small></li>
-      : 'm' in f && f.m ? f.m.kind === 'event' ? <li key={f.k} className="ev">{f.m.body === 'completed' ? 'Trato completado' : f.m.user_id === me!.id ? EVENT[f.m.body]?.[0] : `${name} ${EVENT[f.m.body]?.[1]}`} <small>{ago(f.at)}</small></li>
+      : 'm' in f && f.m ? f.m.kind === 'event' ? <li key={f.k} className="ev">{f.m.body === 'completed' ? 'Trato completado' : f.m.body === 'auto' ? EVENT.auto[0] : f.m.user_id === me!.id ? EVENT[f.m.body]?.[0] : `${name} ${EVENT[f.m.body]?.[1]}`} <small>{ago(f.at)}</small></li>
         : <li key={f.k} className={`msg ${f.m.user_id === me!.id ? 'mine' : ''}`}><p className="pre">{f.m.body}</p><small>{ago(f.at)}</small></li> : null)}</ol>
       {(open || t.status === 'completed') && <form className="say" onSubmit={say}><input value={text} onChange={e => setText(e.target.value)} maxLength={1000} aria-label={`Mensaje para ${name}`} placeholder={`Escríbele a ${name}`} /><button className="btn" disabled={busy || !text.trim()}>Enviar</button></form>}<div ref={end} /></section>
   </div>

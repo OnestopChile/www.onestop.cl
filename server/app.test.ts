@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { createApp } from './app.ts'
-import { pay, resolveDispute } from './checkout.ts'
+import { autoRelease, pay, resolveDispute } from './checkout.ts'
 import { openDb } from './db.ts'
 import { seedDemo } from './demo-data.ts'
 import { diskPhotos } from './photos.ts'
@@ -106,7 +106,7 @@ test('negociación completa: oferta, piden más, aceptan, entregan y califican',
   assert.equal((await beto('GET', `/api/trades/${t}`)).data.payment.status, 'released')
   const alerts = (await beto('GET', '/api/notifications')).data.map((n: any) => n.title)
   assert.ok(alerts.some((a: string) => a.startsWith('Intercambiaste')), alerts.join())
-  assert.ok((await ana('GET', '/api/notifications')).data.some((n: any) => n.title === 'Se liberó tu pago de $10.000'))
+  assert.ok((await ana('GET', '/api/notifications')).data.some((n: any) => n.title === 'Se liberó tu pago de $9.000'))
   assert.equal((await caro('GET', `/api/trades/${other}`)).data.status, 'cancelled')
   assert.equal((await ana('POST', `/api/trades/${t}/rating`, { stars: 5, comment: 'Todo bien' })).status, 200)
   assert.equal((await beto('GET', '/api/me')).data.user.rating, 5)
@@ -257,4 +257,46 @@ test('sin pasarela de pago, un servidor real no da nada por pagado', async () =>
   const p = (await ana('GET', `/api/trades/${t}`)).data.proposals[0].id
   await ana('POST', `/api/trades/${t}/accept`, { proposal_id: p })
   assert.throws(() => pay(db, 2, t, false), /todavía no están activados/)
+})
+
+test('comisión: 10% base, 15% en Tetris, y no se puede bajar de nivel', async () => {
+  const { users: [ana, beto] } = await setup('ana', 'beto')
+  const top = await listing(ana, { plan: 'tetris' })
+  assert.deepEqual((await beto('GET', '/api/listings?plan=tetris')).data.map((l: any) => l.id), [top])
+  const edit = { kind: 'game', platform: 'ps4', game_id: 'ps4:gtav', condition: 'bueno', completeness: 'completo', accepts_trade: true, accepts_money: true }
+  assert.equal((await ana('PUT', `/api/listings/${top}`, { ...edit, plan: 'snake' })).status, 409)
+  const t = (await beto('POST', '/api/trades', { listing_id: top, items: [top], cash: 20000, cash_from: 'me' })).data.id
+  const seen = (await ana('GET', `/api/trades/${t}`)).data
+  assert.equal(seen.fee_rate, 15)
+  await ana('POST', `/api/trades/${t}/accept`, { proposal_id: seen.proposals[0].id })
+  assert.equal((await beto('POST', `/api/trades/${t}/pay`)).data.payment.fee, 3000)
+})
+
+test('a los 7 días sin problemas informados el trato se cierra solo', async t => {
+  t.mock.timers.enable({ apis: ['Date'], now: 1e12 })
+  const { db, users: [ana, beto] } = await setup('ana', 'beto')
+  const deal = async (method: string) => {
+    const l = await listing(ana)
+    const id = (await beto('POST', '/api/trades', { listing_id: l, items: [l], cash: 10000, cash_from: 'me' })).data.id
+    await ana('POST', `/api/trades/${id}/accept`, { proposal_id: (await ana('GET', `/api/trades/${id}`)).data.proposals[0].id })
+    await beto('POST', `/api/trades/${id}/pay`)
+    await beto('POST', `/api/trades/${id}/address`, { address: 'Los Robles 123, Ñuñoa' })
+    await ana('POST', `/api/trades/${id}/ship`, { method, tracking: '123456' })
+    return id as number
+  }
+  const sent = await deal('starken'), meet = await deal('persona'), broken = await deal('starken')
+  await beto('POST', `/api/trades/${broken}/dispute`, { reason: 'Llegó rayado y no parte' })
+  const get = async (id: number) => (await beto('GET', `/api/trades/${id}`)).data
+  t.mock.timers.tick(6 * 864e5)
+  assert.equal((await get(sent)).status, 'accepted')
+  t.mock.timers.tick(864e5 + 1)
+  autoRelease(db)
+  assert.equal((await get(sent)).payment.status, 'released')
+  assert.equal((await get(broken)).payment.status, 'held')
+  // En persona, sin ninguna conformidad el plazo no corre
+  assert.equal((await get(meet)).status, 'accepted')
+  await ana('POST', `/api/trades/${meet}/complete`)
+  t.mock.timers.tick(7 * 864e5 + 1)
+  autoRelease(db)
+  assert.equal((await get(meet)).status, 'completed')
 })

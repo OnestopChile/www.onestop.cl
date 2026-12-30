@@ -1,8 +1,16 @@
 import { useEffect, useState } from 'react'
-import { Link, useSearchParams } from 'react-router-dom'
-import { REGIONS, api, useDebounced, useRemoteChange, useSession, type Listing } from '../lib.ts'
-import { Empty, Err, Icon, Items, Loading } from '../ui.tsx'
+import { Link, useLocation, useSearchParams } from 'react-router-dom'
+import { REGIONS, api, useApi, useDebounced, useRemoteChange, useSession, type Listing } from '../lib.ts'
+import { Cover, Empty, Err, Icon, Items, Loading, Price } from '../ui.tsx'
 
+/** Publicaciones Tetris. */
+function News({ tick }: { tick: number }) {
+  const loc = useLocation(), { data, reload } = useApi<Listing[]>('/listings?plan=tetris')
+  useEffect(() => { if (tick) reload() }, [tick])
+  if (!data?.length) return null
+  return <section className="news" aria-label="Novedades"><h2>Novedades</h2><ul>{data.slice(0, 12).map(l =>
+    <li key={l.id}><Link to={`/p/${l.id}`} state={{ bg: loc }}><Cover l={l} size="lg" /><b>{l.title}</b><span>{l.price && l.accepts_money ? <Price n={l.price} /> : 'Cambio'}</span></Link></li>)}</ul></section>
+}
 const FILTERS = ['q', 'platform', 'family', 'kind', 'region', 'accepts', 'match']
 const FAMILIES: [string, string][] = [['sony', 'PlayStation'], ['microsoft', 'Xbox'], ['nintendo', 'Nintendo'], ['retro', 'Retro']]
 export function Explore() {
@@ -30,6 +38,7 @@ export function Explore() {
   const tab = (label: string, on: boolean, to: Record<string, string>) => <button aria-pressed={on} onClick={() => setParams(p => { p.delete('kind'); p.delete('match'); for (const k in to) p.set(k, to[k]); return p }, { replace: true })}>{label}</button>
   return <>
     <div className="hero"><h1>Cambia. Vende.<br /><em>Sigue jugando.</em></h1></div>
+    {!query && <News tick={tick} />}
     <div className="families" role="group" aria-label="Familia de consola">{FAMILIES.map(([v, t]) => { const on = params.get('family') === v
       return <button key={v} className={v} aria-pressed={on} onClick={() => put('family', on ? '' : v)}>{t}</button> })}</div>
     <div className="searchbar"><Icon n="search" s={20} /><input type="search" value={q} onChange={e => setQ(e.target.value)} placeholder="Buscar juego, consola o accesorio" aria-label="Buscar publicaciones" />

@@ -1,7 +1,7 @@
 import { useEffect, useRef, type ReactNode } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { AccessoryArt, ConsoleArt, GameArt } from './Art.tsx'
-import { net, CONDITION, clp, useSession, type Kind, type Listing, type Proposal } from './lib.ts'
+import { net, CONDITION, clp, feeOf, useSession, type Kind, type Listing, type Proposal } from './lib.ts'
 
 const PATHS = {
   search: 'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14ZM16 16l5 5', shelf: 'M4 4h4v16H4zM10 4h4v16h-4zM16 5l4-1 1.5 15.5-4 .5z', plus: 'M12 4v16M4 12h16',
@@ -36,6 +36,11 @@ export function Item({ l, first }: { l: Listing; first?: boolean }) {
     {hint && <span className="match" title={hint}><Icon n="heart" s={16} /><span className="sr">{hint}</span></span>}
     <span className="end">{l.price && l.accepts_money ? <Price n={l.price} /> : null}{l.accepts_trade && <small>{l.price && l.accepts_money ? 'o cambio' : 'Cambio'}</small>}</span>
   </Link></li>
+}
+/** Cuánto descuenta Gms4All y cuánto llega a quien recibe el dinero. */
+export function FeeTable({ amount, rate }: { amount: number; rate: number }) {
+  return <dl className="fee"><dt>{amount ? 'Monto' : 'Comisión Gms4All'}</dt><dd>{amount ? clp(amount) : `${rate}%`}</dd>
+    {!!amount && <><dt>Comisión Gms4All ({rate}%)</dt><dd>−{clp(feeOf(amount, rate))}</dd><dt className="total">Recibes</dt><dd className="total">{clp(amount - feeOf(amount, rate))}</dd></>}</dl>
 }
 export const Items = ({ items }: { items: Listing[] }) => <ul className="items">{items.map((l, i) => <Item key={l.id} l={l} first={!i} />)}</ul>
 

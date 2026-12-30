@@ -3,6 +3,7 @@ import { getConnInfo } from '@hono/node-server/conninfo'
 import { serve } from '@hono/node-server'
 import { serveStatic } from '@hono/node-server/serve-static'
 import { createApp } from './app.ts'
+import { autoRelease } from './checkout.ts'
 import { openDb } from './db.ts'
 import { diskPhotos } from './photos.ts'
 
@@ -22,5 +23,7 @@ if (existsSync('dist/index.html')) {
   app.use('/*', serveStatic({ root: 'dist', index: '_', onFound: (p, c) => { if (p.includes('/assets/')) c.header('Cache-Control', 'public, max-age=31536000, immutable') } }))
   app.get('*', c => c.html(html, 200, { 'Cache-Control': 'no-cache' }))
 }
+// Aunque nadie abra la app, los plazos vencidos se cierran.
+setInterval(() => autoRelease(db), 60 * 60e3).unref()
 const port = Number(process.env.PORT ?? 3000)
 serve({ fetch: app.fetch, port }, () => console.log(`Gms4All en http://localhost:${port}`))

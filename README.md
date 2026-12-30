@@ -30,7 +30,7 @@ npm run typecheck
 - `web/`: interfaz (React y Vite).
 - `web/src/Art.tsx`: ilustraciones propias para lo que no tiene foto. `web/src/Tour.tsx`: tutorial del primer uso; señala los elementos con `data-tour`.
 - `server/checkout.ts`: pago retenido, direcciones, envíos y problemas. `server/delivery.ts`: empresas de entrega. `server/notify.ts`: avisos.
-- `web/src/fondos/`: imágenes de fondo entregadas por el dueño del proyecto. Muestran personajes y marcas de terceros: confirmar derechos antes de publicar en tiendas.
+- `web/src/fondos/`: imágenes de fondo entregadas por el dueño del proyecto. Incluyen logos de consolas: confirmar derechos antes de publicar en tiendas.
 - `data/catalog.tsv.gz`: catálogo de juegos. `server/platforms.ts`: consolas y modelos.
 
 ## App instalable
@@ -84,4 +84,5 @@ Series posteriores a 2023 dependen de la lista manual; muchos juegos retro no ti
 - **Pagos:** no hay pasarela conectada. Fuera de producción los pagos son de prueba; en producción se rechazan. Retener dinero de terceros requiere un proveedor de pagos y revisión legal.
 - **Envíos:** cada persona contrata el envío y anota el seguimiento. Crear envíos desde la app requiere convenio con cada empresa.
 - **Notificaciones:** se muestran dentro de la app y en el teléfono mientras está abierta. Con la app cerrada falta configurar Firebase (Android) y Apple.
+- **Comisión y niveles:** `server/kinds.ts`. 10% base sobre el dinero; Tetris suma 5% y aparece en Novedades. A los 7 días sin problemas informados el trato se cierra solo. “Tetris” es marca registrada de terceros.
 - **Problemas informados:** el pago queda retenido; se resuelve con `node scripts/resolver.ts <trato> liberar|devolver`.

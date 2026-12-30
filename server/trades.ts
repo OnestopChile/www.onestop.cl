@@ -3,6 +3,7 @@
 import type { Db } from './store.ts'
 import { ApiError, amount, bad, idList, text } from './errors.ts'
 import { shape } from './listings.ts'
+import { RELEASE_DAYS, feeOf, feeRate, type Plan } from './kinds.ts'
 import { notify } from './notify.ts'
 
 type Trade = { id: number; listing_id: number; owner_id: number; proposer_id: number; status: string; owner_done: number; proposer_done: number; dispute: string; dispute_by: number | null }
@@ -18,7 +19,7 @@ export function load(db: Db, me: number, id: number) {
 }
 export const current = (db: Db, tradeId: number) => db.get('SELECT * FROM proposals WHERE trade_id = ? ORDER BY id DESC LIMIT 1', tradeId)!
 export const proposalItems = (db: Db, proposalId: number) =>
-  db.all('SELECT l.id, l.user_id, l.status, l.title, l.updated_at FROM proposal_items i JOIN listings l ON l.id = i.listing_id WHERE i.proposal_id = ?', proposalId)
+  db.all('SELECT l.id, l.user_id, l.status, l.title, l.plan, l.updated_at FROM proposal_items i JOIN listings l ON l.id = i.listing_id WHERE i.proposal_id = ?', proposalId)
 
 function touch(db: Db, t: Trade, actor: number) {
   const role = t.owner_id === actor ? 'owner' : 'proposer', other = role === 'owner' ? 'proposer' : 'owner'
@@ -146,8 +147,27 @@ export function complete(db: Db, me: number, id: number) {
     db.run(`UPDATE trades SET ${role}_done = 1 WHERE id = ?`, id)
     event(db, t, me, 'received')
     if (t[role === 'owner' ? 'proposer_done' : 'owner_done']) finish(db, t, me)
-    else notify(db, other, id, `${name(db, me)} dio su conformidad`, 'Falta la tuya para cerrar el trato.')
+    else notify(db, other, id, `${name(db, me)} dio su conformidad`, `Falta la tuya. Si hay un problema, infórmalo antes de ${RELEASE_DAYS} días.`)
   })
+}
+/** Comisión de un trato: la paga quien recibe el dinero, según el nivel de lo que entrega. */
+export function rateFor(db: Db, proposalId: number, payee: number) {
+  return Math.max(feeRate('snake'), ...proposalItems(db, proposalId).filter(l => l.user_id === payee).map(l => feeRate(l.plan as Plan)))
+}
+/**
+ * Cuándo se cierra solo un trato aceptado, o null si el plazo no ha empezado. Con envíos, corre desde que están todos
+ * registrados; si todo es en persona, desde la primera conformidad. Un problema informado lo detiene.
+ */
+export function releaseAt(db: Db, t: Trade): number | null {
+  if (t.status !== 'accepted' || t.dispute) return null
+  const p = current(db, t.id)
+  if (p.cash && !db.get(`SELECT 1 FROM payments WHERE trade_id = ? AND status = 'held'`, t.id)) return null
+  const shipments = db.all(`SELECT user_id, method, sent_at FROM shipments WHERE trade_id = ?`, t.id)
+  if (proposalItems(db, p.id).some(l => !shipments.some(s => s.user_id === l.user_id))) return null
+  const event = (body: string, pick: 'min' | 'max'): number | null => db.get(`SELECT ${pick}(created_at) AS at FROM messages WHERE trade_id = ? AND kind = 'event' AND body = ?`, t.id, body)!.at
+  const courier = shipments.some(s => s.method !== 'persona')
+  const from = courier ? Math.max(...shipments.map(s => s.sent_at)) : event('received', 'min')
+  return from === null ? null : Math.max(from, event('solved', 'max') ?? 0) + RELEASE_DAYS * 864e5
 }
 export function finish(db: Db, t: Trade, actor: number) {
   db.run(`UPDATE trades SET status = 'completed' WHERE id = ?`, t.id)
@@ -162,10 +182,10 @@ export function finish(db: Db, t: Trade, actor: number) {
       notify(db, o.proposer_id, o.id, `${l.title} ya no está disponible`)
     }
   }
-  const pay = db.get(`SELECT payee_id, amount FROM payments WHERE trade_id = ? AND status = 'held'`, t.id)
+  const pay = db.get(`SELECT payee_id, amount, fee FROM payments WHERE trade_id = ? AND status = 'held'`, t.id)
   if (!pay) return
   db.run(`UPDATE payments SET status = 'released', updated_at = ? WHERE trade_id = ?`, Date.now(), t.id)
-  notify(db, pay.payee_id, t.id, `Se liberó tu pago de ${clp(pay.amount)}`)
+  notify(db, pay.payee_id, t.id, `Se liberó tu pago de ${clp(pay.amount - pay.fee)}`, `${clp(pay.amount)} menos ${clp(pay.fee)} de comisión Gms4All`)
 }
 
 export function say(db: Db, me: number, id: number, b: Body) {
@@ -210,10 +230,11 @@ export function getTrade(db: Db, me: number, id: number) {
     i_rated: !!db.get('SELECT 1 FROM ratings WHERE trade_id = ? AND from_id = ?', id, me),
     // El teléfono y la dirección solo se comparten una vez cerrado el acuerdo.
     other: db.get(`SELECT id, name, region, comuna${open ? ', phone' : ''} FROM users WHERE id = ?`, other),
-    payment: db.get('SELECT payer_id, amount, status FROM payments WHERE trade_id = ?', id) ?? null,
+    payment: db.get('SELECT payer_id, amount, fee, status FROM payments WHERE trade_id = ?', id) ?? null,
     shipments: db.all('SELECT user_id, method, tracking, sent_at FROM shipments WHERE trade_id = ?', id),
     my_address: address(me), their_address: address(other),
     dispute: t.dispute ? { reason: t.dispute, mine: t.dispute_by === me } : null,
+    fee_rate: rateFor(db, proposals.at(-1)!.id, proposals.at(-1)!.cash_from === me ? other : me), release_at: releaseAt(db, t),
     messages: db.all('SELECT id, user_id, kind, body, created_at FROM messages WHERE trade_id = ? ORDER BY id', id),
   }
 }

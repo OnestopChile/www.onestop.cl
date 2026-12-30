@@ -78,7 +78,8 @@ export function attach(raw: RawDb) {
   raw.exec('PRAGMA foreign_keys = ON;')
   raw.exec(SCHEMA)
   // Columnas agregadas después de la primera versión.
-  for (const [table, column, type] of [['users', 'phone', "TEXT NOT NULL DEFAULT ''"], ['trades', 'dispute', "TEXT NOT NULL DEFAULT ''"], ['trades', 'dispute_by', 'INTEGER']])
+  for (const [table, column, type] of [['users', 'phone', "TEXT NOT NULL DEFAULT ''"], ['trades', 'dispute', "TEXT NOT NULL DEFAULT ''"], ['trades', 'dispute_by', 'INTEGER'],
+    ['listings', 'plan', "TEXT NOT NULL DEFAULT 'snake'"], ['payments', 'fee', 'INTEGER NOT NULL DEFAULT 0']])
     if (!raw.prepare(`SELECT 1 FROM pragma_table_info('${table}') WHERE name = '${column}'`).get()) raw.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${type}`)
   let depth = 0
   return {

@@ -1,6 +1,6 @@
 import type { Db } from './store.ts'
 import { ApiError, amount, bad, oneOf, text } from './errors.ts'
-import { ACCESSORIES } from './kinds.ts'
+import { ACCESSORIES, PLANS, type Plan } from './kinds.ts'
 import { platformById, platforms } from './platforms.ts'
 import { ftsQuery, normalize, searchable } from './text.ts'
 
@@ -28,7 +28,7 @@ export function searchGames(db: Db, q: string, platform: string, limit: number, 
 }
 
 const COLS = `l.id, l.user_id, l.kind, l.platform, l.game_id, l.title, l.condition, l.completeness, l.description, l.wants,
-  l.accepts_trade, l.accepts_money, l.price, l.photos, l.status, l.created_at, l.updated_at, g.year,
+  l.accepts_trade, l.accepts_money, l.price, l.plan, l.photos, l.status, l.created_at, l.updated_at, g.year,
   u.name AS user_name, u.region, u.comuna`
 const FROM = 'FROM listings l JOIN users u ON u.id = l.user_id LEFT JOIN games g ON g.id = l.game_id'
 // Una publicación calza con un deseo si es el mismo juego, o la misma consola.
@@ -42,7 +42,7 @@ export const shape = (r: any) => ({
   ...r, photos: JSON.parse(r.photos), accepts_trade: !!r.accepts_trade, accepts_money: !!r.accepts_money,
   i_want: !!r.i_want, they_want: r.they_want ?? null,
 })
-export type Filters = { q?: string; platform?: string; family?: string; kind?: string; region?: string; accepts?: string; match?: boolean; user?: number; before?: number; limit?: number }
+export type Filters = { q?: string; platform?: string; family?: string; plan?: string; kind?: string; region?: string; accepts?: string; match?: boolean; user?: number; before?: number; limit?: number }
 
 export function findListings(db: Db, me: number | null, f: Filters) {
   const where = [f.user && f.user === me ? `l.status IN ('active','paused','reserved')` : `l.status = 'active'`]
@@ -51,6 +51,7 @@ export function findListings(db: Db, me: number | null, f: Filters) {
   if (f.user) eq('l.user_id = ?', f.user)
   if (f.platform) eq('l.platform = ?', f.platform)
   if (f.kind) eq('l.kind = ?', f.kind)
+  if (f.plan) eq('l.plan = ?', f.plan)
   if (['sony', 'microsoft', 'nintendo', 'retro'].includes(f.family ?? '')) { const ids = family(f.family!); where.push(`l.platform IN (${ids.map(() => '?')})`); args.push(...ids) }
   if (f.region) eq('u.region = ?', f.region)
   if (f.accepts === 'trade') where.push('l.accepts_trade = 1')
@@ -97,6 +98,7 @@ function parse(db: Db, b: Record<string, unknown>, hasPhoto: HasPhoto) {
     completeness: oneOf(b, 'completeness', 'qué incluye', COMPLETENESS[kind] as readonly string[]),
     description: text(b, 'description', 'Descripción', 1500), wants: text(b, 'wants', 'Qué buscas', 500),
     accepts_trade: +trade, accepts_money: +money,
+    plan: b.plan == null ? 'snake' : oneOf(b, 'plan', 'nivel de publicación', Object.keys(PLANS) as Plan[]),
     price: money && b.price != null ? amount(b.price, 'Precio') || null : null, photos: JSON.stringify(photos),
   }
 }
@@ -113,7 +115,9 @@ function mine(db: Db, me: number, id: number) {
 }
 export function updateListing(db: Db, me: number, id: number, b: Record<string, unknown>, hasPhoto: HasPhoto) {
   mine(db, me, id)
-  const v = parse(db, b, hasPhoto)
+  const v = parse(db, b, hasPhoto), had = db.get('SELECT plan FROM listings WHERE id = ?', id)!.plan as Plan
+  // Quien ya apareció destacado no puede bajar de nivel para evitar la comisión.
+  if (PLANS[v.plan].extra < PLANS[had].extra) throw new ApiError(409, `No puedes bajar de nivel una publicación ${PLANS[had].name}`)
   db.run(`UPDATE listings SET updated_at = ?, ${Object.keys(v).map(k => `${k} = ?`)} WHERE id = ?`, Date.now(), ...Object.values(v), id)
 }
 export function setListingStatus(db: Db, me: number, id: number, status: 'active' | 'paused' | 'removed') {

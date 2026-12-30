@@ -1,7 +1,7 @@
 // Los tres pasos de un trato aceptado: pago retenido, entrega y conformidad.
 import { useState, type FormEvent } from 'react'
-import { clp, type Trade } from '../lib.ts'
-import { Icon, ask } from '../ui.tsx'
+import { RELEASE_DAYS, clp, type Trade } from '../lib.ts'
+import { FeeTable, Icon, ask } from '../ui.tsx'
 import { METHODS, type Method } from '../../../server/delivery.ts'
 
 type Act = (path: string, body?: object) => Promise<boolean>
@@ -28,6 +28,7 @@ export function Deal({ t, me, act, busy }: { t: Trade; me: number; act: Act; bus
           : p.cash_from === me ? <><p>Tu dinero queda retenido hasta que los dos den conformidad.</p>
             <button className="btn cta" disabled={busy || !!t.dispute} onClick={async () => { if (await ask(t.test_payments ? `Pago de prueba de ${clp(p.cash)}: no se mueve dinero real.` : `¿Pagar ${clp(p.cash)}?`, 'Pagar')) act('pay') }}>Pagar {clp(p.cash)}</button></>
             : <p>Esperando el pago de {name}. No entregues nada todavía.</p>}
+        {p.cash_from !== me && <FeeTable amount={p.cash} rate={pay && pay.status !== 'refunded' ? Math.round(pay.fee * 100 / pay.amount) : t.fee_rate} />}
         {t.test_payments && <p className="muted small">Modo de prueba: no se mueve dinero real.</p>}</Step>}
       <Step n={++n} title="Entrega" done={delivered}>
         {theySend && <form className="mini-form" onSubmit={e => submit(e, 'address', { address })}>
@@ -43,6 +44,7 @@ export function Deal({ t, me, act, busy }: { t: Trade; me: number; act: Act; bus
         {theySend && <p><b>De {name}:</b> {theirs ? shipment(theirs) : 'todavía no registra su entrega.'}</p>}
       </Step>
       <Step n={++n} title="Conformidad" done={t.i_done && t.they_done}>
+        <p className="muted small">{t.release_at ? `Si nadie informa un problema, se cierra solo el ${new Date(t.release_at).toLocaleDateString('es-CL', { day: 'numeric', month: 'long' })}${p.cash ? ' y se libera el pago' : ''}.` : `Habrá ${RELEASE_DAYS} días para informar un problema; después se cierra solo.`}</p>
         {t.i_done ? <p>Diste tu conformidad. Falta la de {name}.</p> : <>
           {t.they_done && <p>{name} ya dio su conformidad.</p>}
           <button className="btn cta" disabled={busy || !paid || !delivered || !!t.dispute} onClick={async () => { if (await ask(p.cash ? 'Confirma solo si recibiste todo y está bien. Con ambas conformidades se libera el pago.' : 'Confirma solo si recibiste todo y está bien.', 'Estoy conforme')) act('complete') }}>Estoy conforme</button></>}
