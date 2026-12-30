@@ -28,7 +28,7 @@ const catalog = new Map<string, Map<string, Game>>()
 const keyOf = (t: string) => normalize(t).replace(/\bthe\b/g, '').replace(/ /g, '')
 
 function add(platform: string, title: string, year = 0, pop = 0, preferTitle = false) {
-  title = title.replace(/\s+/g, ' ').trim()
+  title = title.replace(/\s*\uFFFD\s*/g, ': ').replace(/\s+/g, ' ').trim()
   const key = keyOf(title)
   if (!key || title.length > 140) return
   if (year < 1970) year = 0
