@@ -18,7 +18,7 @@ export function PremiumPage() {
   return <>
     <h1>Gms4All Premium</h1>
     <p><b>{clp(plan.price)}</b> por 30 días. No se renueva solo.</p>
-    <ul className="perks">
+    <ul className="perks" data-tour="premium">
       {plan.free_shipments > 0 && <li><b>Envío gratis:</b> te devolvemos hasta {clp(plan.ship_cap)} en {plan.free_shipments} envíos cada 30 días.</li>}
       <li><b>Publicaciones sin límite.</b> Sin Premium son {plan.free_listings}.</li>
       <li><b>Más visibilidad:</b> apareces en los carruseles del inicio, con insignia.</li>

@@ -1,8 +1,8 @@
 // Panel de administración.
 import { useState, type FormEvent } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
-import { BUNDLED, PLACES, chosen, imageUrl, type Place } from '../look.ts'
-import { ago, api, clp, useApi, useRemoteChange, useSession, type AdminListing, type AdminUser, type Look, type Overview, type Rates, SOURCE } from '../lib.ts'
+import { BUNDLED, PLACES, SLIDES, chosen, imageUrl, type Place } from '../look.ts'
+import { ago, api, clp, useApi, useRemoteChange, useSession, type AdminListing, type AdminUser, type Look, type Overview, type Rates, SOURCE, type Slide } from '../lib.ts'
 import { Empty, Err, Loading, PackagePhotos, ask } from '../ui.tsx'
 import { TICKET_STATE, topicName } from './Help.tsx'
 import { shrink } from './Publish.tsx'
@@ -225,24 +225,38 @@ function Appearance({ d, change }: Props) {
   const [look, set] = useState<Look>(d.look), [ok, setOk] = useState(false), [busy, setBusy] = useState(false), [error, setError] = useState('')
   const up = (x: Partial<Look>) => { setOk(false); set(c => ({ ...c, ...x })) }
   const pick = (place: Place, v: string) => { setOk(false); set(c => ({ ...c, fondos: { ...c.fondos, [place]: v } })) }
-  const upload = async (place: Place, file?: File) => {
+  const slides = look.slides ?? SLIDES
+  const slide = (i: number, x: Partial<Slide>) => up({ slides: slides.map((s, j) => j === i ? { ...s, ...x } : s) })
+  const upload = async (done: (name: string) => void, file?: File) => {
     if (!file) return
     setBusy(true); setError('')
-    try { const { name } = await api('/uploads', 'POST', await shrink(file)); pick(place, name) } catch (e) { setError((e as Error).message) }
+    try { const { name } = await api('/uploads', 'POST', await shrink(file)); done(name) } catch (e) { setError((e as Error).message) }
     setBusy(false)
   }
   const save = async (e: FormEvent) => { e.preventDefault(); setError(''); await change('look', 'PUT', look).then(() => setOk(true), x => setError(x.message)) }
+  const imageSelect = (v: string, done: (v: string) => void, label: string) => <>
+    <select aria-label={label} value={v} onChange={e => done(e.target.value)}>
+      {Object.keys(BUNDLED).map((k, i) => <option key={k} value={k}>Imagen {i + 1}</option>)}<option value="ninguno">Sin imagen</option>
+      {!BUNDLED[v] && v !== 'ninguno' && <option value={v}>Imagen subida</option>}</select>
+    <label className="link">{busy ? 'Subiendo…' : 'Subir otra imagen'}<input type="file" accept="image/*" className="sr" disabled={busy} onChange={e => { upload(done, e.target.files?.[0]); e.target.value = '' }} /></label></>
   return <form className="form" onSubmit={save}>
-    <div className="two"><label>Portada, primera línea<input value={look.title1} maxLength={24} placeholder="Cambia. Vende." onChange={e => up({ title1: e.target.value })} /></label>
-      <label>Segunda línea<input value={look.title2} maxLength={24} placeholder="Sigue jugando." onChange={e => up({ title2: e.target.value })} /></label></div>
+    <h2>Banner del inicio</h2>
+    <p className="muted small">Úsalo para informar, hacer publicidad o explicar la app. Pasa solo, en este orden.</p>
+    <ul className="looks">{slides.map((s, i) => <li key={i}><div className="thumb">{imageUrl(s.image) ? <img src={imageUrl(s.image)} alt="" /> : <span className="muted small">Sin imagen</span>}</div>
+      <div><input aria-label={`Título ${i + 1}`} placeholder="Título" value={s.title} maxLength={40} onChange={e => slide(i, { title: e.target.value })} />
+        <input aria-label={`Texto ${i + 1}`} placeholder="Texto" value={s.text} maxLength={90} onChange={e => slide(i, { text: e.target.value })} />
+        <input aria-label={`Enlace ${i + 1}`} placeholder="Enlace: /lista o https://…" value={s.link} maxLength={200} onChange={e => slide(i, { link: e.target.value.trim() })} />
+        {imageSelect(s.image, v => slide(i, { image: v }), `Imagen de la diapositiva ${i + 1}`)}
+        <span className="actions">{i > 0 && <button type="button" className="link" onClick={() => up({ slides: slides.map((x, j) => j === i - 1 ? slides[i] : j === i ? slides[i - 1] : x) })}>Subir</button>}
+          {slides.length > 1 && <button type="button" className="link" onClick={() => up({ slides: slides.filter((_, j) => j !== i) })}>Quitar</button>}</span></div></li>)}</ul>
+    <div className="actions">{slides.length < 8 && <button type="button" className="btn ghost" onClick={() => up({ slides: [...slides, { title: '', text: '', image: 'f01', link: '' }] })}>Agregar diapositiva</button>}
+      {look.slides && <button type="button" className="link" onClick={() => up({ slides: null })}>Volver a las originales</button>}</div>
+    <h2>Fondos</h2>
     <label>Qué tanto se ven los fondos: {look.level ?? 13}%<input type="range" min={0} max={60} value={look.level ?? 13} onChange={e => up({ level: Number(e.target.value) })} /></label>
     <ul className="looks">{(Object.keys(PLACES) as Place[]).map(place => { const v = chosen(look, place), url = imageUrl(v)
       return <li key={place}><div className="thumb">{url ? <img src={url} alt="" /> : <span className="muted small">Sin imagen</span>}</div>
         <div><b>{PLACES[place]}</b>
-          <select aria-label={`Imagen de ${PLACES[place]}`} value={v} onChange={e => pick(place, e.target.value)}>
-            {Object.keys(BUNDLED).map((k, i) => <option key={k} value={k}>Imagen {i + 1}</option>)}<option value="ninguno">Sin imagen</option>
-            {!BUNDLED[v] && v !== 'ninguno' && <option value={v}>Imagen subida</option>}</select>
-          <label className="link">{busy ? 'Subiendo…' : 'Subir otra imagen'}<input type="file" accept="image/*" className="sr" disabled={busy} onChange={e => { upload(place, e.target.files?.[0]); e.target.value = '' }} /></label></div></li> })}</ul>
+          {imageSelect(v, x => pick(place, x), `Imagen de ${PLACES[place]}`)}</div></li> })}</ul>
     <Err>{error}</Err>{ok && <p className="note" role="status">Guardado</p>}
     <button className="btn cta" disabled={busy}>Guardar apariencia</button>
   </form>

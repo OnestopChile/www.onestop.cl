@@ -23,17 +23,31 @@ export const getSettings = (db: Db): Settings => ({ approve: false, review: true
 
 /** Apariencia que la administración puede cambiar. Vacío: se usa la que trae la app. */
 export const SLOTS = ['portada', 'inicio', 'catalogo', 'publicar', 'tratos', 'perfil', 'avisos', 'publicacion', 'registro'] as const
-export const getLook = (db: Db): { fondos: Record<string, string>; level: number | null; title1: string; title2: string } => meta(db, 'look') ?? { fondos: {}, level: null, title1: '', title2: '' }
+/** Una diapositiva del banner del inicio: la administración lo usa para informar o hacer publicidad. */
+export type Slide = { title: string; text: string; image: string; link: string }
+export const getLook = (db: Db): { fondos: Record<string, string>; level: number | null; slides: Slide[] | null } => ({ fondos: {}, level: null, slides: null, ...meta(db, 'look') })
 export function setLook(db: Db, me: number, b: Body, hasPhoto: (name: string) => boolean) {
   const fondos: Record<string, string> = {}
+  const image = (v: unknown): v is string => typeof v === 'string' && (/^(f0[1-6]|ninguno)$/.test(v) || (/^[a-f0-9]{32}\.(jpg|png|webp)$/.test(v) && hasPhoto(v)))
   for (const [slot, v] of Object.entries((b.fondos ?? {}) as Record<string, unknown>)) {
     if (!(SLOTS as readonly string[]).includes(slot) || typeof v !== 'string') throw bad('Fondo desconocido')
-    if (!/^(f0[1-6]|ninguno)$/.test(v) && !(/^[a-f0-9]{32}\.(jpg|png|webp)$/.test(v) && hasPhoto(v))) throw bad('Imagen inválida')
+    if (!image(v)) throw bad('Imagen inválida')
     fondos[slot] = v
   }
   const level = b.level == null ? null : Number(b.level)
   if (level !== null && !(level >= 0 && level <= 60)) throw bad('La intensidad va de 0 a 60')
-  setMeta(db, 'look', { fondos, level, title1: text(b, 'title1', 'Título', 24), title2: text(b, 'title2', 'Título', 24) })
+  let slides: Slide[] | null = null
+  if (b.slides != null) {
+    if (!Array.isArray(b.slides) || !b.slides.length || b.slides.length > 8) throw bad('El banner lleva entre 1 y 8 diapositivas')
+    slides = (b.slides as Body[]).map(x => {
+      const link = text(x, 'link', 'Enlace', 200)
+      // Una pantalla de la app, o una dirección segura (publicidad).
+      if (link && !/^\/(?![\/\\])[^\s]*$/.test(link) && !/^https:\/\/[^\s]+$/.test(link)) throw bad('El enlace debe empezar con / o con https://')
+      if (!image(x.image)) throw bad('Imagen inválida')
+      return { title: text(x, 'title', 'Título de la diapositiva', 40, 2), text: text(x, 'text', 'Texto de la diapositiva', 90), image: x.image, link }
+    })
+  }
+  setMeta(db, 'look', { fondos, level, slides })
   log(db, me, 'Cambió la apariencia')
 }
 export function saveSettings(db: Db, me: number, b: Body) {

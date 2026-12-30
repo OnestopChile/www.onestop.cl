@@ -7,7 +7,7 @@ import { notify } from './notify.ts'
 import { clp } from './kinds.ts'
 
 export type Plan = { price: number; free_shipments: number; ship_cap: number; free_listings: number }
-export const DEFAULT_PLAN: Plan = { price: 7990, free_shipments: 0, ship_cap: 3500, free_listings: 10 }
+export const DEFAULT_PLAN: Plan = { price: 1990, free_shipments: 0, ship_cap: 3500, free_listings: 10 }
 const MONTH = 30 * 864e5
 export const getPlan = (db: Db): Plan => {
   const r = db.get(`SELECT value FROM meta WHERE key = 'settings'`)

@@ -28,7 +28,7 @@ export function WishlistPage() {
   return <>
     <h1>Mi lista de deseos</h1>
     <p className="muted small">{me.premium_until > Date.now() ? 'Te avisamos cuando alguien publique algo de tu lista.' : <>Lo que coincida aparece en “Para ti”. Con <Link to="/premium">Premium</Link> además te avisamos.</>}</p>
-    <div className="tabs" role="group" aria-label="Qué buscas">{([['game', 'Juegos'], ['console', 'Consolas'], ['accessory', 'Accesorios'], ['rare', '★ Difíciles']] as const).map(([v, t]) =>
+    <div className="tabs" role="group" aria-label="Qué buscas" data-tour="lista">{([['game', 'Juegos'], ['console', 'Consolas'], ['accessory', 'Accesorios'], ['rare', '★ Difíciles']] as const).map(([v, t]) =>
       <button key={v} aria-pressed={tab === v} onClick={() => go(v)}>{t}</button>)}</div>
     {tab === 'rare' && <p className="muted small">Para productos exclusivos o muy difíciles de encontrar.</p>}
     {list.length ? <Wishes list={list} onRemove={remove} /> : <p className="muted">Todavía nada aquí.</p>}

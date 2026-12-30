@@ -716,3 +716,17 @@ test('una base anterior conserva su lista de deseos al actualizarse', () => {
   assert.equal(db.get('SELECT platform, rare FROM wishes')!.platform, 'ps2')
   db.run(`INSERT INTO wishes (user_id, kind, platform, detail, created_at) VALUES (1, 'accessory', 'ps2', 'Control', 6)`)
 })
+
+test('banner del inicio: lo edita solo la administración y no acepta enlaces inseguros', async () => {
+  const { db, users: [ana, jefa] } = await setup('ana', 'jefa')
+  db.run(`UPDATE users SET admin = 1 WHERE email = 'jefa@x.cl'`)
+  const slide = { title: 'Oferta', text: 'Solo hoy', image: 'f02', link: '/premium' }
+  const put = (u: typeof ana, slides: unknown) => u('PUT', '/api/admin/look', { fondos: {}, level: null, slides })
+  assert.equal((await put(ana, [slide])).status, 403)
+  for (const link of ['javascript:alert(1)', '//malo.cl', 'http://malo.cl']) assert.equal((await put(jefa, [{ ...slide, link }])).status, 400)
+  assert.equal((await put(jefa, [])).status, 400)
+  assert.equal((await put(jefa, [slide, { ...slide, link: 'https://tienda.cl/x' }])).status, 200)
+  assert.equal((await ana('GET', '/api/look')).data.slides.length, 2)
+  await put(jefa, null)
+  assert.equal((await ana('GET', '/api/look')).data.slides, null)
+})

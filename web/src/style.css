@@ -170,3 +170,64 @@ form[hidden] { display: none }
 .values dt small { display: block }
 .prices li form { display: flex; gap: .5rem; align-items: center; flex-wrap: wrap }
 .prices input { max-width: 9rem }
+
+/* ── Capa moderna: superficies de vidrio, formas amplias y movimiento con rebote suave ── */
+:root { --nav: 70px; --glass: color-mix(in srgb, var(--card) 72%, transparent); --edge: color-mix(in srgb, var(--ink) 11%, transparent);
+  --spring: cubic-bezier(.22, 1.2, .36, 1); --ease: cubic-bezier(.2, .8, .2, 1) }
+h1 { font-size: 1.9rem; font-weight: 820; font-stretch: 110%; letter-spacing: -.025em }
+.top { background: color-mix(in srgb, var(--bg) 88%, transparent); border-bottom: 0 }
+
+/* Barra flotante */
+@media (max-width: 720px) {
+  .top nav { inset: auto 12px calc(var(--sab) + 10px); height: 60px; padding: 0 6px; border: 1px solid var(--edge); border-radius: 30px; background: var(--glass);
+    -webkit-backdrop-filter: blur(22px) saturate(1.7); backdrop-filter: blur(22px) saturate(1.7); box-shadow: 0 12px 34px #0007, inset 0 1px 0 var(--edge) }
+  .top nav a { border-radius: 22px; padding: 5px 2px; transition: color .2s, background-color .25s }
+  .top nav a.active:not(.pub) { background: color-mix(in srgb, var(--tag) 14%, transparent); color: var(--tag) }
+  .top nav .pub { height: 46px; box-shadow: 0 6px 18px color-mix(in srgb, var(--tag) 45%, transparent) }
+}
+
+/* Listas como tarjetas */
+.items { row-gap: 8px; column-gap: 12px }
+.items li { border: 1px solid var(--edge); border-radius: 18px; background: color-mix(in srgb, var(--card) 80%, transparent); padding: 0 8px; transition: transform .25s var(--spring), border-color .2s }
+.items .item { min-height: 66px } .cover.sm { width: 50px; height: 50px; border-radius: 13px }
+@media (hover: hover) { .items li:hover { border-color: color-mix(in srgb, var(--tag) 45%, transparent); transform: translateY(-2px) } .item:hover b { text-decoration: none } }
+
+/* Controles */
+.searchbar input { min-height: 52px; border-radius: 26px; border-color: var(--edge) } .searchbar > svg { top: 16px } .searchbar .icon { top: 4px }
+.tabs { gap: 6px; padding: 2px 0 } .tabs button, .admin .tabs button { padding: 6px 13px; min-height: 38px; border: 0; border-radius: 19px; background: var(--soft); transition: background-color .25s, color .25s }
+.tabs button[aria-pressed=true] { background: var(--btn); color: var(--on-btn) }
+.families button { border-radius: 16px; min-height: 44px; transition: background-color .25s, box-shadow .25s }
+:where(input:not([type=checkbox], [type=radio], [type=file])), select, textarea { border-radius: 16px }
+.btn { min-height: 50px; border-radius: 25px; letter-spacing: -.01em } .small-btn { min-height: 36px }
+.note, .steps-list > li, .table, .deals li, dl.fee, .form .plans label { border-radius: 22px }
+.note, .steps-list > li, .deals li { border: 1px solid var(--edge) } .note.warnbox, .deals li.warnbox { border-color: var(--bad) }
+
+/* Ficha y avisos */
+.veil { -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px) }
+.sheet { border-radius: 32px 32px 0 0; border: 1px solid var(--edge); animation: rise .42s var(--spring) }
+.sheet::before { content: ''; position: sticky; display: block; top: 8px; width: 40px; height: 5px; margin: 0 auto -5px; z-index: 3; border-radius: 3px; background: #ffffffb0; box-shadow: 0 0 4px #0008 }
+@media (min-width: 721px) { .sheet { border-radius: 32px } .sheet::before { display: none } }
+dialog { border-radius: 28px; border: 1px solid var(--edge) } dialog[open] { animation: pop .3s var(--spring) }
+.toast { border-radius: 26px; background: var(--glass); -webkit-backdrop-filter: blur(22px) saturate(1.7); backdrop-filter: blur(22px) saturate(1.7); border-color: var(--edge); animation: drop .45s var(--spring) }
+
+/* Banner */
+.banner .track { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; border-radius: 26px } .banner .track::-webkit-scrollbar { display: none }
+.banner .hero { position: relative; isolation: isolate; flex: 0 0 100%; min-width: 0; scroll-snap-align: start; scroll-snap-stop: always; min-height: clamp(178px, 46vw, 260px); padding: 18px; border: 0; border-radius: 26px; overflow: hidden; box-shadow: inset 0 0 0 1px #ffffff1f; text-decoration: none; background: #0b0d18 }
+.banner img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; z-index: -2; transform: scale(1.01); transition: transform 6s linear } .banner .on img { transform: scale(1.12) }
+.banner .hero::after { content: ''; position: absolute; inset: 0; z-index: -1; background: linear-gradient(180deg, #05060c14 20%, #05060ce8 88%) }
+.banner b { display: block; font-size: clamp(1.3rem, 5.6vw, 1.9rem); font-weight: 850; font-stretch: 116%; line-height: 1.08; letter-spacing: -.02em; text-wrap: balance }
+.banner small { display: block; margin-top: 4px; font-size: .9rem; line-height: 1.35; color: #e3e6f5 }
+.dots { display: flex; justify-content: center; margin-top: 2px } .dots button { width: 20px; height: 24px; padding: 0; border: 0; background: none; display: grid; place-items: center }
+.dots button::after { content: ''; width: 6px; height: 6px; border-radius: 3px; background: color-mix(in srgb, var(--ink) 28%, transparent); transition: width .3s var(--ease), background-color .3s }
+.dots [aria-current=true] { width: 30px } .dots [aria-current=true]::after { width: 20px; background: var(--tag) }
+.ads a { border-radius: 20px; border-color: var(--edge) } .ads .premium a { border-color: #ffc13b }
+
+/* Movimiento */
+:where(.btn, .item, .chip, .tabs button, .families button, .ads a, .banner .hero, .top nav a, .icon, .plans label) { transition-property: transform, background-color, color, box-shadow; transition-duration: .22s; transition-timing-function: var(--spring) }
+:is(.btn:not(:disabled), .item, .chip, .tabs button, .families button, .ads a, .top nav a, .icon):active { transform: scale(.95) }
+main > * { animation: enter .38s var(--ease) backwards } main > :nth-child(2) { animation-delay: .03s } main > :nth-child(3) { animation-delay: .06s } main > :nth-child(n+4) { animation-delay: .09s }
+@keyframes enter { from { opacity: 0; transform: translateY(10px) } } @keyframes pop { from { opacity: 0; transform: scale(.92) } } @keyframes drop { from { opacity: 0; transform: translateY(-24px) scale(.96) } }
+.loading { display: grid; gap: 8px; padding: 12px 0 } .loading i { height: 66px; border-radius: 18px; background: linear-gradient(100deg, var(--soft) 30%, color-mix(in srgb, var(--ink) 10%, var(--soft)) 50%, var(--soft) 70%) 0 0 / 300% 100%; animation: shine 1.2s linear infinite }
+@keyframes shine { from { background-position: 100% 0 } to { background-position: 0 0 } }
+@media (prefers-reduced-motion: reduce) { *, ::before, ::after { animation: none !important; transition: none !important } }
+@media (prefers-reduced-transparency: reduce) { .top nav, .toast { background: var(--card); -webkit-backdrop-filter: none; backdrop-filter: none } }

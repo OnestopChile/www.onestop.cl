@@ -88,7 +88,9 @@ export function ask(question: string, yes: string): Promise<boolean> {
     document.body.append(d); d.showModal()
   })
 }
-export const Loading = () => <p className="muted loading" role="status">Cargando…</p>
+export function Loading() {
+  return <div className="loading" role="status"><span className="sr">Cargando…</span>{[0, 1, 2, 3].map(i => <i key={i} aria-hidden="true" />)}</div>
+}
 
 export function Choice<T extends string>({ label, value, options, onChange }: { label: string; value: T | ''; options: [T, string][]; onChange: (v: T) => void }) {
   return <fieldset><legend>{label}</legend><div className="chips">{options.map(([v, t]) =>

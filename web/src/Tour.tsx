@@ -17,9 +17,10 @@ const trade: Trade = { values: [], freight: { request: null, cap: 0, left: 0, ca
   proposals: [{ id: 1, author_id: 2, cash: 0, cash_from: null, message: '¿Te tinca este cambio?', created_at: now, items: [listing(9, 1, 'switch', 'The Legend of Zelda: Tears of the Kingdom', null), items[0]] }] }
 const accepted: Trade = { ...trade, id: 2, status: 'accepted', my_turn: false, all_paid: true, money: { ...money, status: 'held' } }
 function answer(path: string): unknown {
-  if (path === '/api/me') return { user: { ...person(1, 'Tú'), email: '', phone: '', admin: 0, state: 'activo', premium_until: 0 }, unread: 1, alerts: 1, latest: null }
+  if (path === '/api/me') return { user: { ...person(1, 'Tú'), email: '', phone: '', admin: 0, state: 'activo', premium_until: 0, wishes: [] }, unread: 1, alerts: 1, latest: null }
   if (path.startsWith('/api/notifications')) return []
-  if (path === '/api/look') return { fondos: {}, level: null, title1: '', title2: '' }
+  if (path === '/api/look') return { fondos: {}, level: null, slides: null }
+  if (path.startsWith('/api/wishes')) return []
   if (path === '/api/platforms') return platforms
   if (path.startsWith('/api/listings?')) return path.includes('featured=') ? [] : items
   if (path === '/api/rates') return DEFAULT_RATES
@@ -31,6 +32,8 @@ const STEPS = [
   { at: '/p/1', find: 'ofertar', title: 'Haz una oferta', text: 'Ofrece un juego tuyo, una consola, dinero o una mezcla.' },
   { at: '/tratos/1', find: 'pedir', title: 'Negocia', text: 'Si te ofrecen algo, puedes aceptarlo o pedir más: otro juego o dinero.' },
   { at: '/tratos/2', find: 'entrega', title: 'Envía o entrega', text: 'Toma fotos, lleva el paquete a Chilexpress, Starken o Blue Express y anota el seguimiento, o entrega en persona. Quien recibe confirma “Lo recibí” y tiene 3 días hábiles para informar un problema.' },
+  { at: '/lista', find: 'lista', title: 'Tu lista de deseos', text: 'Anota juegos, consolas y accesorios que buscas. En “★ Difíciles” van los exclusivos casi imposibles de hallar.' },
+  { at: '/premium', find: 'premium', title: 'Ventaja Premium', text: 'Te avisamos apenas publican algo de tu lista, y lo que publiques avisa a quienes lo buscan. Además, sin límite de publicaciones y con más visibilidad.' },
   { at: '/', find: 'publicar', title: 'Publica lo tuyo', text: 'Con este botón subes tus juegos y consolas para recibir ofertas.' },
 ]
 
@@ -43,7 +46,9 @@ export function firstRun() {
   return IS_APP || location.pathname === '/'
 }
 let real: typeof net.fetch | null = null
-export function enterTour() { real ??= net.fetch; net.fetch = async path => Response.json(answer(path)) }
+export function enterTour() { real ??= net.fetch
+  // El precio de Premium es el vigente; todo lo demás es de muestra.
+  net.fetch = async (path, init) => path === '/api/premium' && (init.method ?? 'GET') === 'GET' ? real!(path, init) : Response.json(answer(path)) }
 export function leaveTour() { if (real) net.fetch = real; real = null; seen = true; try { localStorage.setItem(KEY, '1') } catch { /* sin almacenamiento */ } }
 
 export function Guide({ onEnd }: { onEnd: () => void }) {
