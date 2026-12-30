@@ -1,7 +1,7 @@
 import { useEffect, useRef, type ReactNode } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { AccessoryArt, ConsoleArt, GameArt } from './Art.tsx'
-import { net, CONDITION, clp, feeOf, useSession, type Money, type Kind, type Listing, type Proposal } from './lib.ts'
+import { net, CONDITION, clp, feeOf, useSession, type Money, type Kind, type Listing, type Proposal, SOURCE, type Source } from './lib.ts'
 
 const PATHS = {
   search: 'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14ZM16 16l5 5', shelf: 'M4 4h4v16H4zM10 4h4v16h-4zM16 5l4-1 1.5 15.5-4 .5z', plus: 'M12 4v16M4 12h16',
@@ -10,7 +10,7 @@ const PATHS = {
   bell: 'M6 16V10a6 6 0 0 1 12 0v6l2 2H4ZM10 21h4',
   lock: 'M6 11h12v9H6ZM9 11V8a3 3 0 0 1 6 0v3',
   sliders: 'M4 7h9M19 7h1M4 17h1M11 17h9M16 4.500a2.500 2.500 0 1 0 0 5 2.500 2.500 0 0 0 0-5ZM8 14.500a2.500 2.500 0 1 0 0 5 2.500 2.500 0 0 0 0-5Z',
-  check: 'M4 12.500l5 5L20 6.5', x: 'M6 6l12 12M18 6L6 18', back: 'M15 5l-7 7 7 7', heart: 'M12 20S4 15 4 9.500A4.5 4.5 0 0 1 12 7a4.5 4.5 0 0 1 8 2.500C20 15 12 20 12 20Z', camera: 'M4 8h4l1.5-2.500h5L16 8h4v11H4zM12 10.500a3 3 0 1 0 0 6 3 3 0 0 0 0-6Z',
+  help: 'M9.5 9a2.6 2.6 0 1 1 3.8 2.3c-.9.5-1.3 1.1-1.3 2.2M12 17.2v.1M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18Z', check: 'M4 12.500l5 5L20 6.5', x: 'M6 6l12 12M18 6L6 18', back: 'M15 5l-7 7 7 7', heart: 'M12 20S4 15 4 9.500A4.5 4.5 0 0 1 12 7a4.5 4.5 0 0 1 8 2.500C20 15 12 20 12 20Z', camera: 'M4 8h4l1.5-2.500h5L16 8h4v11H4zM12 10.500a3 3 0 1 0 0 6 3 3 0 0 0 0-6Z',
 }
 export const Icon = ({ n, s = 22 }: { n: keyof typeof PATHS; s?: number }) =>
   <svg width={s} height={s} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" aria-hidden="true"><path d={PATHS[n]} /></svg>
@@ -99,22 +99,37 @@ export function Choice<T extends string>({ label, value, options, onChange }: { 
 export const Stars = ({ n, count }: { n: number | null; count: number }) =>
   <span className="small">{n ? <><b>★ {n.toLocaleString('es-CL')}</b> <span className="muted">({count})</span></> : <span className="muted">Sin calificaciones</span>}</span>
 
-/** Lo que entrego y lo que recibo, siempre desde mi lado. */
-export function Table({ p, me, other, link = true }: { p: Pick<Proposal, 'items' | 'cash' | 'cash_from'>; me: number; other: string; link?: boolean }) {
+type Worth = { listing_id: number; value: number; source: Source }
+/** Mesa de intercambio: lo que entrego y lo que recibo, desde mi lado, y una balanza con el valor de mercado. */
+export function Table({ p, me, other, values, link = true, compact }: { p: Pick<Proposal, 'items' | 'cash' | 'cash_from'>; me: number; other: string; values?: Worth[]; link?: boolean; compact?: boolean }) {
+  const worth = (id: number) => values?.find(v => v.listing_id === id)
+  const cashOf = (mine: boolean) => p.cash > 0 && (p.cash_from === me) === mine ? p.cash : 0
+  const total = (mine: boolean) => p.items.filter(i => (i.user_id === me) === mine).reduce((n, i) => n + (worth(i.id)?.value ?? 0), cashOf(mine))
   const side = (mine: boolean) => {
-    const items = p.items.filter(i => (i.user_id === me) === mine)
-    const cash = p.cash > 0 && (p.cash_from === me) === mine
+    const items = p.items.filter(i => (i.user_id === me) === mine), cash = cashOf(mine)
     return <div className={`side ${mine ? 'give' : 'get'}`}>
       <h4>{mine ? 'Tú entregas' : 'Tú recibes'}</h4>
-      {items.map(i => {
-        const row = <><Cover l={i} size="sm" /><span><b>{i.title}</b><small>{CONDITION[i.condition]}</small>
+      <div className="cards">{items.map(i => {
+        const v = worth(i.id)
+        const card = <><Cover l={i} size="sm" /><span><b>{i.title}</b><small>{CONDITION[i.condition]}</small>{v && <small className="worth" title={SOURCE[v.source]}>{clp(v.value)}{v.source === 'declarado' && '*'}</small>}
           {i.status !== 'active' && i.status !== 'reserved' && <small className="warn">{i.status === 'traded' ? 'Ya se intercambió' : 'No disponible'}</small>}
           {i.edited && !mine && <small className="warn">Editado después de la propuesta</small>}</span></>
-        return link ? <Link key={i.id} to={`/p/${i.id}`} className="titem">{row}</Link> : <div key={i.id} className="titem">{row}</div>
+        return link ? <Link key={i.id} to={`/p/${i.id}`} className="titem">{card}</Link> : <div key={i.id} className="titem">{card}</div>
       })}
-      {cash && <div className="titem cash"><Price n={p.cash} /></div>}
-      {!items.length && !cash && <p className="muted small">{mine ? 'Nada' : `Nada de ${other}`}</p>}
+        {cash > 0 && <div className="titem cash"><span className="coin">$</span><span><b><Price n={cash} /></b><small>En dinero</small></span></div>}
+        {!items.length && !cash && <p className="muted small">{mine ? 'Nada todavía' : `Nada de ${other}`}</p>}</div>
     </div>
   }
-  return <div className="table">{side(true)}<span className="pivot"><Icon n="swap" s={20} /></span>{side(false)}</div>
+  const give = total(true), get = total(false), ready = give > 0 && get > 0 && p.items.every(i => worth(i.id))
+  // Hasta 10% de diferencia se considera parejo.
+  const gap = ready ? (get - give) / Math.max(get, give) : 0, even = Math.abs(gap) <= .1
+  return <div className={`mesa ${compact ? 'compact' : ''}`}>
+    <div className="table">{side(true)}<span className="pivot"><Icon n="swap" s={18} /></span>{side(false)}</div>
+    {ready && <div className={`scale ${even ? 'even' : gap > 0 ? 'up' : 'down'}`} role="status">
+      <div className="beam" style={{ rotate: `${Math.max(-1, Math.min(1, gap * 1.6)) * 7}deg` }} aria-hidden="true"><i>{clp(give)}</i><i>{clp(get)}</i></div>
+      <span className="fulcrum" aria-hidden="true" />
+      <p><b>{even ? 'Cambio parejo' : gap > 0 ? `Recibes ${clp(get - give)} más en valor` : `Entregas ${clp(give - get)} más en valor`}</b></p>
+    </div>}
+    {!compact && p.items.some(i => worth(i.id)?.source === 'declarado') && <p className="muted small">* Sin referencia de mercado: es el valor que declaró su dueño.</p>}
+  </div>
 }

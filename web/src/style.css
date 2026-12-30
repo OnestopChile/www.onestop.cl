@@ -231,3 +231,47 @@ main > * { animation: enter .38s var(--ease) backwards } main > :nth-child(2) { 
 @keyframes shine { from { background-position: 100% 0 } to { background-position: 0 0 } }
 @media (prefers-reduced-motion: reduce) { *, ::before, ::after { animation: none !important; transition: none !important } }
 @media (prefers-reduced-transparency: reduce) { .top nav, .toast { background: var(--card); -webkit-backdrop-filter: none; backdrop-filter: none } }
+
+/* Ayuda siempre a mano */
+.top .help { order: 1; color: var(--mute); margin-right: -8px } .top .help.icon { width: 38px }
+
+/* Publicar paso a paso */
+.progress { display: flex; gap: 6px; margin-top: -8px } .progress i { flex: 1; height: 5px; border-radius: 3px; background: var(--soft); transition: background-color .35s var(--ease) } .progress i.on { background: var(--tag); box-shadow: 0 0 10px color-mix(in srgb, var(--tag) 55%, transparent) }
+.wizard { display: grid; gap: 22px; min-width: 0; animation: slide .34s var(--ease) } .wizard > * { min-width: 0 }
+@keyframes slide { from { opacity: 0; transform: translateX(28px) } }
+.shoot { display: grid; justify-items: center; align-content: center; gap: 4px; min-height: 190px; border-radius: 28px; border: 1.5px dashed color-mix(in srgb, var(--tag) 60%, transparent); background: color-mix(in srgb, var(--tag) 8%, var(--card)); text-align: center } .shoot svg { color: var(--tag) } .shoot b { font-size: 1.15rem } .shoot small { color: var(--mute); font-weight: 400 } .shoot:focus-within { outline: 3px solid #2f6fed }
+
+/* Mesa de intercambio */
+.mesa { display: grid; gap: 10px; background: color-mix(in srgb, var(--card) 88%, transparent); border: 1px solid var(--edge); border-radius: 26px; padding: 12px }
+.mesa .table { background: none; padding: 0; gap: 14px; border-radius: 0 }
+.mesa .cards { display: grid; gap: 8px }
+.mesa .titem { flex-direction: column; align-items: center; text-align: center; gap: 6px; padding: 10px 6px; border-radius: 18px; background: var(--soft); border: 1px solid var(--edge) }
+.mesa .titem .cover { width: 76px; height: 76px; border-radius: 16px; box-shadow: 0 8px 18px #0006 } .mesa .worth { font-weight: 750; color: var(--tag); font-variant-numeric: tabular-nums }
+.mesa .give h4, .mesa .get h4 { text-align: center }
+.mesa .coin { display: grid; place-items: center; width: 52px; height: 52px; border-radius: 50%; font-weight: 900; font-size: 1.4rem; color: #3b2a00; background: radial-gradient(circle at 32% 28%, #fff3bd, #ffc13b 55%, #c98a00) }
+.mesa.compact .titem { flex-direction: row; text-align: left; padding: 6px } .mesa.compact .titem .cover, .mesa.compact .coin { width: 34px; height: 34px; border-radius: 9px; font-size: 1rem; flex: none } .mesa.compact .coin { border-radius: 50% } .mesa.compact .titem small:not(.worth, .warn) { display: none }
+.scale { --s: var(--tag); display: grid; justify-items: center; padding-top: 12px; text-align: center } .scale.up { --s: var(--good) } .scale.down { --s: #ffc13b }
+.beam { display: flex; justify-content: space-between; align-items: flex-end; width: min(100%, 320px); border-bottom: 4px solid var(--s); border-radius: 2px; transition: rotate .7s var(--spring) }
+.beam i { font-style: normal; font-weight: 800; font-size: .86rem; padding: 3px 12px; margin-bottom: 4px; border-radius: 14px; background: var(--soft); border: 1px solid var(--edge); font-variant-numeric: tabular-nums }
+.fulcrum { width: 0; height: 0; border: 9px solid transparent; border-top: 0; border-bottom: 14px solid var(--s); margin-top: 2px } .scale p { margin-top: 6px; color: var(--s) }
+.mesa.compact .scale { padding-top: 6px } .mesa.compact .fulcrum { display: none } .mesa.compact .beam { border-width: 3px }
+
+/* Guía */
+.guide { max-width: 520px; margin-inline: auto } .guide > * + * { margin-top: 14px }
+.guide .track { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; border-radius: 30px } .guide .track::-webkit-scrollbar { display: none }
+.guide .card { flex: 0 0 100%; min-width: 0; scroll-snap-align: start; scroll-snap-stop: always; display: grid; gap: 14px; align-content: start; justify-items: start; padding: 24px 20px; border-radius: 30px; border: 1px solid var(--edge); background: linear-gradient(165deg, color-mix(in srgb, var(--tag) 16%, var(--card)), var(--card) 55%) }
+.guide .card h2 { font-size: 1.45rem; font-weight: 820 } .guide .card ul { display: grid; gap: 10px } .guide .card li { position: relative; padding-left: 18px } .guide .card li::before { content: ''; position: absolute; left: 0; top: .55em; width: 8px; height: 8px; border-radius: 50%; background: var(--tag) }
+.badge-icon { display: grid; place-items: center; width: 68px; height: 68px; border-radius: 22px; background: var(--tag); color: var(--on-tag) }
+
+/* ── Acabado glossy: brillo arriba, borde de luz y sombra debajo en todo lo que se toca ── */
+:root { --shine: linear-gradient(180deg, #ffffff66 0%, #ffffff1f 46%, #ffffff00 52%, #00000017 100%); --shine-soft: linear-gradient(180deg, #ffffff1c 0%, #ffffff08 45%, #ffffff00 55%, #0000001a 100%);
+  --rim: inset 0 1px 0 #ffffff59, inset 0 -2px 5px #00000030; --rim-soft: inset 0 1px 0 #ffffff24, inset 0 -2px 6px #00000033 }
+:root[data-look=light] { --shine-soft: linear-gradient(180deg, #ffffffcc 0%, #ffffff55 45%, #ffffff00 55%, #0000000a 100%); --rim-soft: inset 0 1px 0 #fff, inset 0 -2px 6px #0000000f }
+.btn:not(.danger), .top nav .pub, .tabs button[aria-pressed=true], .chip.on, .families [aria-pressed=true], .status.turn, .badge-icon, .msg.mine, .searchbar .icon.on, .alert.unread .bell { background-image: var(--shine); box-shadow: var(--rim), 0 6px 16px #00000047 }
+.btn.cta, .top nav .pub, .badge-icon { box-shadow: var(--rim), 0 8px 22px color-mix(in srgb, var(--tag) 45%, transparent) }
+.btn.ghost, .tabs button:not([aria-pressed=true]), .admin .tabs button:not([aria-pressed=true]), .chip:not(.on), .families button:not([aria-pressed=true]), .status:not(.turn), .msg:not(.mine), .wishes li { background-image: var(--shine-soft); box-shadow: var(--rim-soft), 0 3px 10px #00000030 }
+.items li, .ads a, .mesa .titem, .steps-list > li, .deals li, .looks li, .stats div, .form .plans label, .note, .shelf li { background-image: var(--shine-soft); box-shadow: var(--rim-soft), 0 6px 18px #0000002e }
+.top nav a.active:not(.pub), .toast, .mesa, .guide .card { box-shadow: var(--rim-soft), 0 10px 28px #00000045 }
+:where(input:not([type=checkbox], [type=radio], [type=file])), select, textarea { box-shadow: inset 0 2px 6px #00000033, 0 1px 0 #ffffff14 }
+.tip { background-image: linear-gradient(180deg, #fff, #eef1fb); box-shadow: inset 0 1px 0 #fff, 0 16px 44px #00000066 } .spot { background-image: var(--shine) }
+.btn:disabled { box-shadow: none }

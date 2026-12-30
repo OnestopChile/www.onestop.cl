@@ -1,3 +1,4 @@
+import { GuidePage } from './pages/Guide.tsx'
 import { WishlistPage } from './pages/Wishlist.tsx'
 import { PremiumPage } from './pages/Premium.tsx'
 import '@fontsource-variable/archivo/wdth.css'
@@ -85,6 +86,7 @@ function Screens() {
       <Route path="u/:id" element={<UserPage />} />
       <Route path="entrar" element={<Login />} />
       <Route path="avisos" element={<AlertsPage />} />
+      <Route path="guia" element={<GuidePage />} />
       <Route element={<Private />}>
         <Route path="publicar" element={<Publish />} />
         <Route path="p/:id/editar" element={<Publish />} />
@@ -116,6 +118,7 @@ function Shell() {
     <header className="top"><Link to="/" className="brand"><Icon n="swap" s={22} />Gms4All</Link>
       {IS_DEMO && <select className="who" aria-label="Demo: cambiar de persona" value={me?.id ?? ''} onChange={async e => { const who = e.target.value; setToken(who); await refresh(); nav(who === '4' ? '/admin' : '/tratos') }}>
         {!me && <option value="">Sin sesión</option>}{me && me.id > 4 && <option value={me.id}>{me.name}</option>}<option value="1">Cata</option><option value="2">Nico</option><option value="3">Javi</option><option value="4">Admin</option></select>}
+      <Link to="/guia" className="icon help" aria-label="Guía: saca el máximo provecho"><Icon n="help" /></Link>
       {!!me?.admin && <Link to="/admin" className="panel">Panel</Link>}
       {me && <Link to="/avisos" className="icon alerts" aria-label={alerts ? `${alerts} avisos nuevos` : 'Avisos'}><Icon n="bell" />{alerts > 0 && <i className="badge">{alerts > 9 ? '9+' : alerts}</i>}</Link>}
       <nav aria-label="Principal">

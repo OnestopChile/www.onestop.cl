@@ -1,6 +1,7 @@
 import { ACCESSORIES } from './kinds.ts'
 import { searchable } from './text.ts'
 import * as premium from './premium.ts'
+import { valueOf } from './values.ts'
 import { notify } from './notify.ts'
 import { queueMessages, type Sms } from './messages.ts'
 import { Hono, type Context } from 'hono'
@@ -295,6 +296,15 @@ export function createApp(db: Db, opt: Options) {
 
   // ----- Comisiones y apariencia -----
   app.get('/api/rates', c => c.json(getRates(db)))
+  // Valor de mercado de lo que se está poniendo sobre la mesa al armar una oferta.
+  app.get('/api/values', c => {
+    auth(c)
+    const ids = [...new Set((c.req.query('ids') ?? '').split(',').map(Number))].filter(n => Number.isSafeInteger(n) && n > 0).slice(0, 40)
+    return c.json(ids.flatMap(n => {
+      const l = db.get(`SELECT * FROM listings WHERE id = ? AND status IN ('active','reserved')`, n)
+      return l ? [{ listing_id: n, ...valueOf(db, l as any) }] : []
+    }))
+  })
   app.get('/api/look', c => c.json(admins.getLook(db)))
 
   // ----- Soporte -----

@@ -53,7 +53,7 @@ export function MyProfile() {
     <PhoneChange phone={me.phone} done={refresh} />
     {data && <Reviews list={data.reviews} />}
     <div className="actions">{!!me.admin && <Link className="btn" to="/admin">Panel de administración</Link>}<Link className="btn ghost" to="/ayuda">Ayuda y soporte</Link></div>
-    <div className="actions"><button className="link" onClick={tour}>Ver el tutorial</button><button className="link" onClick={async () => { await api('/logout', 'POST'); await refresh() }}>Cerrar sesión</button></div>
+    <div className="actions"><Link className="link" to="/guia">Guía y consejos</Link><button className="link" onClick={tour}>Ver el tutorial</button><button className="link" onClick={async () => { await api('/logout', 'POST'); await refresh() }}>Cerrar sesión</button></div>
   </>
 }
 

@@ -730,3 +730,13 @@ test('banner del inicio: lo edita solo la administración y no acepta enlaces in
   await put(jefa, null)
   assert.equal((await ana('GET', '/api/look')).data.slides, null)
 })
+
+test('valores para la mesa: solo con sesión y solo de publicaciones disponibles', async () => {
+  const { users: [ana, beto] } = await setup('ana', 'beto')
+  const a = await listing(ana), b = await listing(beto)
+  const r = await ana('GET', `/api/values?ids=${a},${b},${b},999,x`)
+  assert.deepEqual(r.data.map((v: any) => v.listing_id), [a, b])
+  assert.ok(r.data[0].value > 0 && r.data[0].source)
+  await beto('POST', `/api/listings/${b}/status`, { status: 'removed' })
+  assert.equal((await ana('GET', `/api/values?ids=${b}`)).data.length, 0)
+})

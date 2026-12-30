@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState, type FormEvent, Fragment } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
-import { CONDITION, DEFAULT_RATES, HttpError, STATUS, ago, api, clp, place, useApi, useRemoteChange, useSession, type Listing, type Profile, type Rates, type Trade, type TradeRow, SOURCE } from '../lib.ts'
+import { CONDITION, DEFAULT_RATES, HttpError, STATUS, ago, api, clp, place, useApi, useRemoteChange, useSession, type Listing, type Profile, type Rates, type Trade, type TradeRow } from '../lib.ts'
 import { Choice, Cover, Empty, Err, Icon, MoneySummary, Loading, Table, ask } from '../ui.tsx'
 import { Deal, Freight } from './Deal.tsx'
 import { Money } from './Publish.tsx'
@@ -35,6 +35,8 @@ function Builder({ mine, theirs, other, initial, locked, noItems, needItems, sub
   const [o, set] = useState(initial), [error, setError] = useState(''), [busy, setBusy] = useState(false)
   const toggle = (id: number) => set(c => ({ ...c, items: c.items.includes(id) ? c.items.filter(x => x !== id) : [...c.items, id] }))
   const cash = o.cash_from ? o.cash : 0, rates = useApi<Rates>('/rates').data ?? DEFAULT_RATES, pct = (n: number) => `${String(n).replace('.', ',')}%`
+  const chosenItems = [...mine, ...theirs].filter(l => o.items.includes(l.id))
+  const { data: values } = useApi<Trade['values']>(o.items.length ? `/values?ids=${o.items.join(',')}` : null)
   const send = async (e: FormEvent) => {
     e.preventDefault(); setBusy(true); setError('')
     try { await onSend({ ...o, cash, cash_from: cash ? o.cash_from : null }) } catch (err) { setError((err as Error).message); setBusy(false) }
@@ -44,7 +46,7 @@ function Builder({ mine, theirs, other, initial, locked, noItems, needItems, sub
   const myShelf = <section key="m"><h2>Tuyo</h2>{noItems ? <p className="note">{other} solo acepta dinero por esta publicación.</p>
     : <>{mine.length ? <Shelf list={mine} picked={o.items} onToggle={toggle} /> : <p className="muted">No tienes nada publicado para ofrecer.</p>}<Link className="link" to="/publicar">Publicar otro</Link></>}</section>
   return <form className="form builder" onSubmit={send}>
-    <div className="sticky"><Table p={{ items: [...mine, ...theirs].filter(l => o.items.includes(l.id)), cash, cash_from: cash ? (o.cash_from === 'me' ? me!.id : -1) : null }} me={me!.id} other={other} link={false} /></div>
+    <div className="sticky"><Table p={{ items: chosenItems, cash, cash_from: cash ? (o.cash_from === 'me' ? me!.id : -1) : null }} me={me!.id} other={other} values={values ?? undefined} link={false} compact /></div>
     {locked ? [myShelf, theirShelf] : [theirShelf, myShelf]}
     <section><h2>Dinero</h2>
       <Choice label="¿Alguien suma dinero?" value={o.cash_from ?? 'no'} options={[['no', 'Nadie'], ['me', 'Yo pago'], ['them', `${other} paga`]]} onChange={v => set({ ...o, cash_from: v === 'no' ? null : v })} />
@@ -118,10 +120,8 @@ export function TradePage() {
     <Link className="back" to="/tratos"><Icon n="back" s={18} />Tratos</Link>
     <h1><Link to={`/u/${t.other.id}`}>{name}</Link></h1>
     <p><Status t={t} /> {place(t.other) && <span className="muted small">{place(t.other)}</span>}</p>
-    <div className="deal"><Table p={p} me={me!.id} other={name} />{p.message && <p className="pre quote">{p.author_id === me!.id ? 'Tú' : name}: {p.message}</p>}</div>
-    {t.values.some(v => v.mine) && t.values.some(v => !v.mine) && <section className="values"><h2>Valor de mercado</h2>
-      <dl className="fee">{t.values.map(v => <Fragment key={v.listing_id}><dt>{v.mine ? 'Entregas' : 'Recibes'}: {v.title}<small className="muted"> · {SOURCE[v.source]}</small></dt><dd>{clp(v.value)}</dd></Fragment>)}</dl>
-      {t.money.swap > 0 && <p className="muted small">Cada persona paga {String(t.money.swap_rate).replace('.', ',')}% del valor de lo que recibe.</p>}</section>}
+    <div className="deal"><Table p={p} me={me!.id} other={name} values={t.values} />{p.message && <p className="pre quote">{p.author_id === me!.id ? 'Tú' : name}: {p.message}</p>}</div>
+    {t.money.swap > 0 && <p className="muted small">Cada persona paga {String(t.money.swap_rate).replace('.', ',')}% del valor de mercado de lo que recibe.</p>}
     {t.status === 'pending' && <MoneySummary m={t.money} />}
     <Err>{err}</Err>
     {t.my_turn && <div className="actions main">
