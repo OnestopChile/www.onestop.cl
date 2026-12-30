@@ -48,6 +48,8 @@ export function Explore() {
     return () => o.disconnect()
   }, [s.more, s.items.length, view])
   const blocks = Array.from({ length: Math.max(1, ads.length) }, (_, i) => s.items.slice(i * 6, i === ads.length - 1 || !ads.length ? undefined : i * 6 + 6))
+  // La segunda fila: las consolas de la familia elegida, de la más nueva a la más antigua.
+  const family = params.get('family'), consoles = platforms.filter(p => family === 'retro' ? p.year < 2001 : p.maker.toLowerCase() === family).sort((a, b) => b.year - a.year)
   const tab = (label: string, on: boolean, to: Record<string, string>) => <button aria-pressed={on} onClick={() => setParams(p => { p.delete('kind'); p.delete('match'); for (const k in to) p.set(k, to[k]); return p }, { replace: true })}>{label}</button>
   return <>
     <h1 className="sr">Explorar publicaciones</h1>
@@ -55,7 +57,10 @@ export function Explore() {
       <button className={`icon ${active ? 'on' : ''}`} aria-label="Filtros" aria-expanded={open} onClick={() => setOpen(!open)}><Icon n="sliders" /></button></div>
     <Banner />
     <div className="families" role="group" aria-label="Familia de consola">{FAMILIES.map(([v, t]) => { const on = params.get('family') === v
-      return <button key={v} className={v} aria-pressed={on} onClick={() => put('family', on ? '' : v)}>{t}</button> })}</div>
+      return <button key={v} className={v} aria-pressed={on} aria-expanded={on} onClick={() => setParams(p => { on ? p.delete('family') : p.set('family', v); p.delete('platform'); return p }, { replace: true })}>{t}</button> })}</div>
+    {!!consoles.length && <div key={family} className={`consoles ${family}`} role="group" aria-label="Consola específica">
+      <button aria-pressed={!params.get('platform')} onClick={() => put('platform', '')}>Todas</button>
+      {consoles.map(p => <button key={p.id} aria-pressed={params.get('platform') === p.id} onClick={() => put('platform', params.get('platform') === p.id ? '' : p.id)}>{p.short}</button>)}</div>}
     <div className="tabs" role="group" aria-label="Qué mostrar">
       {tab('Todo', !kind && !match, {})}{me && tab('Para ti', match, { match: '1' })}{tab('Juegos', kind === 'game', { kind: 'game' })}{tab('Consolas', kind === 'console', { kind: 'console' })}{tab('Accesorios', kind === 'accessory', { kind: 'accessory' })}
     </div>

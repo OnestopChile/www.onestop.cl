@@ -1,6 +1,6 @@
 {
   "name": "Gms4All", "short_name": "Gms4All", "lang": "es-CL", "start_url": "/", "display": "standalone",
-  "description": "Cambia tus juegos físicos y consolas", "background_color": "#eef0f3", "theme_color": "#ffd400",
+  "description": "Cambia tus juegos físicos y consolas", "background_color": "#0b0c14", "theme_color": "#0b0c14",
   "icons": [
     { "src": "/icon-192.png", "sizes": "192x192", "type": "image/png" },
     { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" },

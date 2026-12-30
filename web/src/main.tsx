@@ -1,3 +1,4 @@
+import logo from './logo.svg'
 import { BackingPage } from './pages/Backing.tsx'
 import { GuidePage } from './pages/Guide.tsx'
 import { WishlistPage } from './pages/Wishlist.tsx'
@@ -71,7 +72,7 @@ function Welcome() {
   const { refresh, look } = useSession()
   useEffect(() => applyLook(look, '/entrar'), [look])
   return <main className="welcome">
-    <p className="brand"><Icon n="swap" s={22} />Gms4All</p>
+    <p className="brand"><img src={logo} alt="" width="30" height="30" /><span>Gms<b>4</b>All</span></p>
     <Account start="register" />
     {IS_DEMO && <button className="link demo-skip" onClick={async () => { setToken('1'); await refresh() }}>Demostración: entrar con la cuenta de ejemplo de Cata</button>}
   </main>
@@ -117,7 +118,7 @@ function Shell() {
   useEffect(() => { window.scrollTo(0, 0) }, [pathname])
   useEffect(() => applyLook(look, pathname), [look, pathname])
   return <>
-    <header className="top"><Link to="/" className="brand"><Icon n="swap" s={22} />Gms4All</Link>
+    <header className="top"><Link to="/" className="brand"><img src={logo} alt="" width="30" height="30" /><span>Gms<b>4</b>All</span></Link>
       {IS_DEMO && <select className="who" aria-label="Demo: cambiar de persona" value={me?.id ?? ''} onChange={async e => { const who = e.target.value; setToken(who); await refresh(); nav(who === '4' ? '/admin' : '/tratos') }}>
         {!me && <option value="">Sin sesión</option>}{me && me.id > 4 && <option value={me.id}>{me.name}</option>}<option value="1">Cata</option><option value="2">Nico</option><option value="3">Javi</option><option value="4">Admin</option></select>}
       <Link to="/guia" className="icon help" aria-label="Guía: saca el máximo provecho"><Icon n="help" /></Link>

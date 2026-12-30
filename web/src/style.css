@@ -321,3 +321,13 @@ main:has(.banner) > * + * { margin-top: 10px }
 .picker .items li:has(.item.picked) { border-color: color-mix(in srgb, var(--good) 60%, transparent) }
 @keyframes tick { from { transform: scale(.4) } }
 @media (prefers-reduced-motion: reduce) { .item.picked .pick { animation: none } }
+
+/* ── Logo y consolas ── */
+.brand img { border-radius: 9px; box-shadow: 0 0 0 1px var(--edge), 0 4px 14px #00000055 } .brand b { color: var(--tag) }
+.welcome .brand img { width: 44px; height: 44px; border-radius: 13px }
+.consoles { --f: #b86bff; display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; margin-inline: -16px; padding: 2px 16px 4px }
+.consoles::-webkit-scrollbar { display: none }
+.consoles.sony { --f: #3d8bff } .consoles.microsoft { --f: #35d04f } .consoles.nintendo { --f: #ff3b4e }
+.consoles button { flex: none; min-height: 40px; padding: 0 14px; border-radius: 20px; font-weight: 700; font-size: .84rem; border: 1px solid color-mix(in srgb, var(--f) 55%, transparent); background: var(--shine-soft), color-mix(in srgb, var(--f) 12%, var(--card)); box-shadow: var(--rim-soft); transition: transform .22s var(--spring) }
+.consoles button[aria-pressed=true] { background: var(--shine), var(--f); color: #06070d; border-color: transparent }
+.consoles button:active { transform: scale(.95) }
