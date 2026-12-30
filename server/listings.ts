@@ -1,0 +1,115 @@
+import { existsSync } from 'node:fs'
+import { join } from 'node:path'
+import type { Db } from './db.ts'
+import { ApiError, amount, bad, oneOf, text } from './errors.ts'
+import { platformById } from './platforms.ts'
+import { ftsQuery, normalize, searchable } from './text.ts'
+
+export const CONDITIONS = ['nuevo', 'como_nuevo', 'bueno', 'con_detalles', 'para_reparar'] as const
+export const COMPLETENESS = {
+  game: ['sellado', 'completo', 'sin_manual', 'solo_juego'],
+  console: ['sellado', 'completo', 'sin_caja', 'solo_consola'],
+} as const
+
+export function searchGames(db: Db, q: string, platform: string, limit: number, offset: number) {
+  const args: (string | number)[] = []
+  const f = q ? ftsQuery(q) : null
+  if (q && !f) return []
+  let sql = 'SELECT g.id, g.platform, g.title, g.year FROM '
+  if (f) { sql += 'games_fts x JOIN games g ON g.rowid = x.rowid WHERE games_fts MATCH ?'; args.push(f.match) } else sql += 'games g WHERE 1'
+  if (platform) { sql += ' AND g.platform = ?'; args.push(platform) }
+  sql += ' ORDER BY '
+  if (f) { sql += '(g.norm = ?) DESC, g.pop * (CASE WHEN substr(g.norm, 1, ?) = ? THEN 4 ELSE 1 END) DESC, '; args.push(f.exact, f.exact.length, f.exact) }
+  sql += 'g.pop DESC, length(g.norm), g.title LIMIT ? OFFSET ?'
+  return db.all(sql, ...args, limit, offset)
+}
+
+const COLS = `l.id, l.user_id, l.kind, l.platform, l.game_id, l.title, l.condition, l.completeness, l.description, l.wants,
+  l.accepts_trade, l.accepts_money, l.price, l.photos, l.status, l.created_at, l.updated_at, g.year,
+  u.name AS user_name, u.region, u.comuna`
+const FROM = 'FROM listings l JOIN users u ON u.id = l.user_id LEFT JOIN games g ON g.id = l.game_id'
+// Una publicación calza con un deseo si es el mismo juego, o la misma consola.
+const FITS = `w.kind = l.kind AND w.platform = l.platform AND (l.kind = 'console' OR w.game_id = l.game_id)`
+const matches = (me: number) => `,
+  EXISTS (SELECT 1 FROM wishes w WHERE w.user_id = ${me} AND ${FITS}) AS i_want,
+  (SELECT m.title FROM listings m JOIN wishes w ON w.user_id = l.user_id AND w.kind = m.kind AND w.platform = m.platform
+     AND (m.kind = 'console' OR w.game_id = m.game_id) WHERE m.user_id = ${me} AND l.user_id <> ${me} AND m.status = 'active' LIMIT 1) AS they_want`
+
+export const shape = (r: any) => ({
+  ...r, photos: JSON.parse(r.photos), accepts_trade: !!r.accepts_trade, accepts_money: !!r.accepts_money,
+  i_want: !!r.i_want, they_want: r.they_want ?? null,
+})
+export type Filters = { q?: string; platform?: string; kind?: string; region?: string; accepts?: string; match?: boolean; user?: number; before?: number; limit?: number }
+
+export function findListings(db: Db, me: number | null, f: Filters) {
+  const where = [f.user && f.user === me ? `l.status IN ('active','paused','reserved')` : `l.status = 'active'`]
+  const args: (string | number)[] = []
+  const eq = (sql: string, v: string | number) => { where.push(sql); args.push(v) }
+  if (f.user) eq('l.user_id = ?', f.user)
+  if (f.platform) eq('l.platform = ?', f.platform)
+  if (f.kind) eq('l.kind = ?', f.kind)
+  if (f.region) eq('u.region = ?', f.region)
+  if (f.accepts === 'trade') where.push('l.accepts_trade = 1')
+  if (f.accepts === 'money') where.push('l.accepts_money = 1')
+  if (f.before) eq('l.id < ?', f.before)
+  if (f.q) for (const w of (ftsQuery(f.q)?.exact ?? '').split(' ').filter(Boolean)) eq(`instr(' ' || l.norm, ' ' || ?) > 0`, w)
+  const uid = me ?? 0
+  let sql = `SELECT ${COLS} ${matches(uid)} ${FROM} WHERE ${where.join(' AND ')}`
+  if (f.match) sql = `SELECT * FROM (${sql}) WHERE user_id <> ${uid} AND (i_want OR they_want IS NOT NULL)`
+  return db.all(`${sql} ORDER BY ${f.match ? '' : 'l.'}id DESC LIMIT ?`, ...args, f.limit ?? 24).map(shape)
+}
+export function getListing(db: Db, me: number | null, id: number) {
+  const r = db.get(`SELECT ${COLS} ${matches(me ?? 0)} ${FROM} WHERE l.id = ?`, id)
+  if (!r || r.status === 'removed') throw new ApiError(404, 'Esta publicación ya no existe')
+  return shape(r)
+}
+
+function parse(db: Db, b: Record<string, unknown>, uploads: string) {
+  const kind = oneOf(b, 'kind', 'qué publicas', ['game', 'console'])
+  const platform = platformById.get(String(b.platform))
+  if (!platform) throw bad('Elige una consola del catálogo')
+  let title: string, gameId: string | null = null
+  if (kind === 'game') {
+    if (b.game_id) {
+      const g = db.get('SELECT id, title FROM games WHERE id = ? AND platform = ?', String(b.game_id), platform.id)
+      if (!g) throw bad('Ese juego no existe para esa consola')
+      gameId = g.id; title = g.title
+    } else title = text(b, 'title', 'nombre del juego', 120, 2)
+  } else {
+    const model = text(b, 'title', 'modelo', 60)
+    title = model ? `${platform.name} · ${model}` : platform.name
+  }
+  const trade = b.accepts_trade === true, money = b.accepts_money === true
+  if (!trade && !money) throw bad('Indica si aceptas cambios, dinero o ambos')
+  const photos = b.photos ?? []
+  if (!Array.isArray(photos) || photos.length > 6 ||
+    !photos.every(p => typeof p === 'string' && /^[a-f0-9]{32}\.(jpg|png|webp)$/.test(p) && existsSync(join(uploads, p)))) throw bad('Fotos inválidas (máximo 6)')
+  return {
+    kind, platform: platform.id, game_id: gameId, title, norm: `${searchable(title)} ${normalize(platform.name)} ${normalize(platform.short)}`,
+    condition: oneOf(b, 'condition', 'estado', CONDITIONS),
+    completeness: oneOf(b, 'completeness', 'qué incluye', COMPLETENESS[kind] as readonly string[]),
+    description: text(b, 'description', 'Descripción', 1500), wants: text(b, 'wants', 'Qué buscas', 500),
+    accepts_trade: +trade, accepts_money: +money,
+    price: money && b.price != null ? amount(b.price, 'Precio') || null : null, photos: JSON.stringify(photos),
+  }
+}
+export function createListing(db: Db, me: number, b: Record<string, unknown>, uploads: string) {
+  const v = parse(db, b, uploads), now = Date.now(), keys = Object.keys(v)
+  return db.insert(`INSERT INTO listings (user_id, created_at, updated_at, ${keys}) VALUES (?,?,?,${keys.map(() => '?')})`, me, now, now, ...Object.values(v))
+}
+function mine(db: Db, me: number, id: number) {
+  const l = db.get('SELECT user_id, status FROM listings WHERE id = ?', id)
+  if (!l || l.status === 'removed') throw new ApiError(404, 'Esta publicación ya no existe')
+  if (l.user_id !== me) throw new ApiError(403, 'Esta publicación no es tuya')
+  if (l.status === 'reserved') throw new ApiError(409, 'Está reservada en un trato aceptado. Cancela el trato para modificarla.')
+  if (l.status === 'traded') throw new ApiError(409, 'Esta publicación ya se intercambió')
+}
+export function updateListing(db: Db, me: number, id: number, b: Record<string, unknown>, uploads: string) {
+  mine(db, me, id)
+  const v = parse(db, b, uploads)
+  db.run(`UPDATE listings SET updated_at = ?, ${Object.keys(v).map(k => `${k} = ?`)} WHERE id = ?`, Date.now(), ...Object.values(v), id)
+}
+export function setListingStatus(db: Db, me: number, id: number, status: 'active' | 'paused' | 'removed') {
+  mine(db, me, id)
+  db.run('UPDATE listings SET status = ? WHERE id = ?', status, id)
+}

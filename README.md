@@ -1,0 +1,60 @@
+# Permuta
+
+App web (instalable en el teléfono) para intercambiar juegos físicos y consolas. "Permuta" es un nombre provisorio: está en
+`web/index.html`, `web/public/manifest.webmanifest` y `web/src/main.tsx`.
+
+## Cómo funciona
+
+1. Cada persona publica juegos o consolas, indica si acepta cambios, dinero o ambos, y describe sus gustos.
+2. Otra persona ofrece juegos, consolas, dinero o una mezcla.
+3. Quien recibe la oferta acepta, rechaza o **pide más**: suma cosas de la repisa del otro, o dinero. Pueden contraofertar las veces que quieran.
+4. Al aceptar, todo queda reservado y coordinan la entrega por el chat. Cuando ambos confirman, el trato termina y se califican.
+
+El dinero se paga directamente entre las personas; la app no lo procesa.
+
+## Desarrollo
+
+Requiere Node 22.18 o superior.
+
+```sh
+npm install
+npm run seed:demo   # opcional: cuentas cata@demo.cl, nico@demo.cl y javi@demo.cl, clave demo1234
+npm run dev         # http://localhost:5173
+npm test
+npm run typecheck
+```
+
+- `server/`: API (Hono) y SQLite incluido en Node. `trades.ts` tiene las reglas de negociación.
+- `web/`: interfaz (React y Vite).
+- `data/catalog.tsv.gz`: catálogo de juegos. `server/platforms.ts`: consolas y modelos.
+
+## Producción
+
+```sh
+docker build -t permuta .
+docker run -p 3000:3000 -v permuta:/datos permuta
+```
+
+Debe quedar detrás de HTTPS (la cookie de sesión lo exige). Base de datos y fotos viven en `/datos`: respáldalo.
+Es un solo proceso con disco persistente; no sirve en hosting puramente estático ni sin disco.
+
+| Variable | Uso |
+| --- | --- |
+| `PORT`, `DATA_DIR` | Puerto (3000) y carpeta de datos (`var`) |
+| `TRUST_PROXY=1` | Si hay un proxy propio delante, para limitar intentos por IP real |
+| `INSECURE_COOKIES=1` | Solo para probar en modo producción sin HTTPS |
+
+## Catálogo
+
+`npm run catalog` lo regenera; `scripts/extra-games.tsv` permite agregar juegos a mano. El servidor lo recarga al detectar un archivo nuevo.
+Si un juego falta, igual se puede publicar escribiendo su nombre.
+
+Fuentes:
+
+- [libretro-database](https://github.com/libretro/libretro-database) (Redump y No-Intro): medios físicos retro.
+- [PlayMyData v2](https://doi.org/10.5281/zenodo.10797761), D'Angelo et al., CC BY 4.0, vía [console-atlas](https://github.com/gnormanliu-ops/console-atlas): títulos, años y popularidad. Adaptado.
+- [titledb](https://github.com/blawar/titledb): Switch y Switch 2. [PlayStation-Titles](https://github.com/andshrew/PlayStation-Titles) (MIT): PS4 y PS5.
+- [EveryVideoGameEver](https://github.com/Elbriga14/EveryVideoGameEver) (listas de Wikipedia) y [opengamedb](https://github.com/karlforshaw/opengamedb) (MIT).
+
+Limitaciones: en consolas actuales las fuentes no distinguen edición física de digital, así que aparecen juegos solo digitales; Xbox One y
+Series posteriores a 2023 dependen de la lista manual; muchos juegos retro no tienen año.

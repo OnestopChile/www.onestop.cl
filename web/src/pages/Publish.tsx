@@ -1,0 +1,77 @@
+import { useEffect, useState, type FormEvent } from 'react'
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
+import { GameList, PlatformList } from '../Picker.tsx'
+import { COMPLETE, CONDITION, api, useSession, type Listing } from '../lib.ts'
+import { Choice, Empty, Err, Icon, Loading } from '../ui.tsx'
+
+/** Reduce la foto y de paso elimina sus metadatos (ubicación incluida). */
+async function shrink(file: File): Promise<Blob> {
+  const img = await createImageBitmap(file).catch(() => { throw new Error(`No pudimos abrir “${file.name}”. Usa una foto JPG o PNG.`) })
+  const k = Math.min(1, 1600 / Math.max(img.width, img.height)), c = document.createElement('canvas')
+  c.width = Math.round(img.width * k); c.height = Math.round(img.height * k)
+  c.getContext('2d')!.drawImage(img, 0, 0, c.width, c.height)
+  return new Promise((ok, no) => c.toBlob(b => b ? ok(b) : no(new Error('No pudimos procesar la foto')), 'image/jpeg', 0.82))
+}
+type Draft = { kind: 'game' | 'console'; platform: string; game_id: string | null; title: string; condition: string; completeness: string; description: string; wants: string; accepts_trade: boolean; accepts_money: boolean; price: number | null; photos: string[] }
+
+export function Publish() {
+  const { id } = useParams(), [params] = useSearchParams(), nav = useNavigate()
+  const { platform, me } = useSession()
+  const [d, set] = useState<Draft | null>(id ? null : {
+    kind: params.get('tipo') === 'console' ? 'console' : 'game', platform: params.get('consola') ?? '', game_id: params.get('juego'), title: params.get('titulo') ?? '',
+    condition: '', completeness: '', description: '', wants: '', accepts_trade: true, accepts_money: true, price: null, photos: [],
+  })
+  const [error, setError] = useState(''), [busy, setBusy] = useState(false), [uploading, setUploading] = useState(0)
+  useEffect(() => { if (id) api<Listing>(`/listings/${id}`).then(l => l.user_id === me!.id ? set({ ...l, title: l.kind === 'console' ? l.title.split(' · ')[1] ?? '' : l.title }) : setError('Esta publicación no es tuya'), e => setError(e.message)) }, [id])
+  if (!d) return error ? <Empty title={error}><Link className="btn" to="/">Volver</Link></Empty> : <Loading />
+  const up = (x: Partial<Draft>) => set(c => ({ ...c!, ...x }))
+  const p = d.platform ? platform(d.platform) : null
+  const ready = !!p && (d.kind === 'console' || !!d.title)
+
+  const addPhotos = async (files: FileList | null) => {
+    const list = [...files ?? []].slice(0, 6 - d.photos.length); setError(''); setUploading(list.length)
+    try { for (const f of list) { const { name } = await api('/uploads', 'POST', await shrink(f)); set(c => ({ ...c!, photos: [...c!.photos, name] })) } }
+    catch (e) { setError((e as Error).message) }
+    setUploading(0)
+  }
+  const submit = async (e: FormEvent) => {
+    e.preventDefault(); setError('')
+    if (!d.condition || !d.completeness) return setError('Indica el estado y qué incluye')
+    setBusy(true)
+    try { const r = await api(id ? `/listings/${id}` : '/listings', id ? 'PUT' : 'POST', d); nav(`/p/${r.id}`, { replace: true }) }
+    catch (err) { setError((err as Error).message); setBusy(false) }
+  }
+  return <form className="form" onSubmit={submit}>
+    <h1>{id ? 'Editar publicación' : 'Publicar'}</h1>
+    <Choice label="¿Qué tienes?" value={d.kind} options={[['game', 'Un juego'], ['console', 'Una consola']]} onChange={kind => up({ kind, game_id: null, title: '', completeness: '' })} />
+
+    {!p ? <><h2>{d.kind === 'game' ? '¿De qué consola es?' : '¿Qué consola?'}</h2><PlatformList types={false} onPick={x => { up({ platform: x.id, title: '', game_id: null }); window.scrollTo(0, 0) }} /></>
+      : <div className="picked" style={{ '--pc': p.color } as React.CSSProperties}><span><small>Consola</small><b>{p.name}</b></span><button type="button" className="mini" onClick={() => up({ platform: '', title: '', game_id: null })}>Cambiar</button></div>}
+
+    {p && d.kind === 'game' && (d.title
+      ? <div className="picked" style={{ '--pc': p.color } as React.CSSProperties}><span><small>Juego</small><b>{d.title}</b></span><button type="button" className="mini" onClick={() => up({ title: '', game_id: null })}>Cambiar</button></div>
+      : <><h2>¿Qué juego?</h2><GameList platform={p} custom={title => up({ title, game_id: null })} row={g => <button type="button" className="row pick" onClick={() => up({ title: g.title, game_id: g.id })}><b>{g.title}</b>{g.year && <small>{g.year}</small>}</button>} /></>)}
+    {p && d.kind === 'console' && p.models.length > 0 && <Choice label="Modelo" value={d.title} options={p.models.map(m => [m, m])} onChange={title => up({ title })} />}
+
+    {ready && <>
+      <Choice label="Estado" value={d.condition} options={Object.entries(CONDITION)} onChange={condition => up({ condition })} />
+      <Choice label="Qué incluye" value={d.completeness} options={Object.entries(COMPLETE[d.kind])} onChange={completeness => up({ completeness })} />
+      <fieldset><legend>Fotos</legend><div className="photos">
+        {d.photos.map((n, i) => <div key={n} className="photo"><img src={`/fotos/${n}`} alt={`Foto ${i + 1}`} /><button type="button" aria-label={`Quitar foto ${i + 1}`} onClick={() => up({ photos: d.photos.filter(x => x !== n) })}><Icon n="x" s={16} /></button></div>)}
+        {d.photos.length < 6 && <label className="photo add"><Icon n="camera" s={28} /><span>{uploading ? 'Subiendo…' : 'Agregar'}</span><input type="file" accept="image/*" multiple disabled={!!uploading} onChange={e => { addPhotos(e.target.files); e.target.value = '' }} /></label>}
+      </div><small className="muted">Hasta 6. Muestra la carátula y el disco o cartucho.</small></fieldset>
+      <label>Descripción<textarea rows={3} maxLength={1500} value={d.description} onChange={e => up({ description: e.target.value })} placeholder="Rayones, edición, región, accesorios…" /></label>
+      <fieldset><legend>¿Qué aceptas?</legend>
+        <label className="check"><input type="checkbox" checked={d.accepts_trade} onChange={e => up({ accepts_trade: e.target.checked })} />Cambio por juegos o consolas</label>
+        <label className="check"><input type="checkbox" checked={d.accepts_money} onChange={e => up({ accepts_money: e.target.checked })} />Dinero</label></fieldset>
+      {d.accepts_money && <Money label="Precio de referencia (opcional)" value={d.price} onChange={price => up({ price })} />}
+      {d.accepts_trade && <label>¿Qué te gustaría recibir?<textarea rows={2} maxLength={500} value={d.wants} onChange={e => up({ wants: e.target.value })} placeholder="RPG de Switch, algún Zelda, un control de PS5…" /></label>}
+      <Err>{error}</Err>
+      <button className="btn cta" disabled={busy || !!uploading}>{id ? 'Guardar cambios' : 'Publicar'}</button>
+    </>}
+  </form>
+}
+export function Money({ label, value, onChange }: { label: string; value: number | null; onChange: (n: number | null) => void }) {
+  return <label>{label}<span className="money"><i>$</i><input inputMode="numeric" value={value ? value.toLocaleString('es-CL') : ''} placeholder="0"
+    onChange={e => { const n = Number(e.target.value.replace(/\D/g, '').slice(0, 8)); onChange(n || null) }} /></span></label>
+}

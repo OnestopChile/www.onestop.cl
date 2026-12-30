@@ -1,0 +1,80 @@
+import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react'
+
+export type Platform = { id: string; name: string; short: string; maker: string; year: number; type: string; color: string; models: string[]; alias: string; games: number }
+export type Game = { id: string; platform: string; title: string; year: number | null }
+export type Wish = { id: number; kind: 'game' | 'console'; platform: string; game_id: string | null; title: string | null; year: number | null }
+export type Profile = { id: number; name: string; region: string; comuna: string; bio: string; created_at: number; rating: number | null; ratings: number; completed: number; wishes: Wish[] }
+export type Me = Profile & { email: string }
+export type Listing = {
+  id: number; user_id: number; kind: 'game' | 'console'; platform: string; game_id: string | null; title: string; condition: string; completeness: string
+  description: string; wants: string; accepts_trade: boolean; accepts_money: boolean; price: number | null; photos: string[]
+  status: 'active' | 'paused' | 'reserved' | 'traded'; created_at: number; year: number | null; user_name: string; region: string; comuna: string
+  i_want: boolean; they_want: string | null; edited?: boolean
+}
+export type Proposal = { id: number; author_id: number; cash: number; cash_from: number | null; message: string; created_at: number; items: Listing[] }
+export type TradeStatus = 'pending' | 'accepted' | 'rejected' | 'cancelled' | 'completed'
+export type TradeRow = { id: number; status: TradeStatus; last_at: number; unread: boolean; other_id: number; other_name: string; my_turn: boolean; proposal: Proposal }
+export type Trade = {
+  id: number; status: TradeStatus; listing_id: number; proposals: Proposal[]; my_turn: boolean; i_done: boolean; they_done: boolean; i_rated: boolean
+  other: { id: number; name: string; region: string; comuna: string }
+  messages: { id: number; user_id: number; kind: 'text' | 'event'; body: string; created_at: number }[]
+}
+
+export class HttpError extends Error {
+  status: number; data: any
+  constructor(status: number, data: any) { super(data?.error ?? 'No pudimos conectar. Revisa tu internet e intenta de nuevo.'); this.status = status; this.data = data }
+}
+export async function api<T = any>(path: string, method = 'GET', body?: unknown): Promise<T> {
+  const raw = body instanceof Blob
+  const r = await fetch(`/api${path}`, {
+    method, headers: method === 'GET' || raw ? {} : { 'Content-Type': 'application/json' },
+    body: method === 'GET' ? undefined : raw ? body : JSON.stringify(body ?? {}),
+  }).catch(() => { throw new HttpError(0, null) })
+  const data = await r.json().catch(() => null)
+  if (!r.ok) throw new HttpError(r.status, data)
+  return data
+}
+
+/** GET con recarga. Ignora respuestas que llegan tarde. */
+export function useApi<T>(path: string | null) {
+  const [state, set] = useState<{ path: string | null; data?: T; error?: string }>({ path })
+  const seq = useRef(0)
+  const reload = useCallback(async () => {
+    if (!path) return
+    const n = ++seq.current
+    try { const data = await api<T>(path); if (n === seq.current) set({ path, data }) }
+    catch (e) { if (n === seq.current) set(s => ({ path, data: s.path === path ? s.data : undefined, error: (e as Error).message })) }
+  }, [path])
+  useEffect(() => { reload(); return () => { seq.current++ } }, [reload])
+  return { data: state.path === path ? state.data : undefined, stale: state.data, error: state.path === path ? state.error : undefined, reload, set: (data: T) => { seq.current++; set({ path, data }) } }
+}
+export function useDebounced<T>(v: T, ms = 180) {
+  const [d, set] = useState(v)
+  useEffect(() => { const t = setTimeout(() => set(v), ms); return () => clearTimeout(t) }, [v, ms])
+  return d
+}
+
+export type Session = { me: Me | null; unread: number; refresh: () => Promise<void>; platforms: Platform[]; platform: (id: string) => Platform }
+export const SessionCtx = createContext<Session>(null!)
+export const useSession = () => useContext(SessionCtx)
+
+export const clp = (n: number) => '$' + Math.round(n).toLocaleString('es-CL')
+export const fold = (s: string) => s.normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase()
+export function ago(t: number) {
+  const m = Math.floor((Date.now() - t) / 60e3)
+  if (m < 1) return 'recién'
+  if (m < 60) return `hace ${m} min`
+  if (m < 1440) return `hace ${Math.floor(m / 60)} h`
+  if (m < 43200) { const d = Math.floor(m / 1440); return d === 1 ? 'ayer' : `hace ${d} días` }
+  return new Date(t).toLocaleDateString('es-CL', { day: 'numeric', month: 'short', year: 'numeric' })
+}
+export const deals = (n: number) => n === 1 ? '1 trato completado' : `${n} tratos completados`
+export const place = (x: { comuna: string; region: string }) => [x.comuna, x.region].filter(Boolean).join(', ')
+
+export const CONDITION: Record<string, string> = { nuevo: 'Nuevo', como_nuevo: 'Como nuevo', bueno: 'Buen estado', con_detalles: 'Con detalles', para_reparar: 'Para reparar' }
+export const COMPLETE: Record<'game' | 'console', Record<string, string>> = {
+  game: { sellado: 'Sellado', completo: 'Caja y manual', sin_manual: 'Con caja, sin manual', solo_juego: 'Solo disco o cartucho' },
+  console: { sellado: 'Sellada', completo: 'Con caja y accesorios', sin_caja: 'Sin caja, con cables y control', solo_consola: 'Solo la consola' },
+}
+export const STATUS: Record<TradeStatus, string> = { pending: 'En negociación', accepted: 'Aceptado', rejected: 'Rechazado', cancelled: 'Cancelado', completed: 'Completado' }
+export const REGIONS = ['Arica y Parinacota', 'Tarapacá', 'Antofagasta', 'Atacama', 'Coquimbo', 'Valparaíso', 'Metropolitana', "O'Higgins", 'Maule', 'Ñuble', 'Biobío', 'La Araucanía', 'Los Ríos', 'Los Lagos', 'Aysén', 'Magallanes']
