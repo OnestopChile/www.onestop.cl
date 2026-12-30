@@ -5,6 +5,7 @@ import { serveStatic } from '@hono/node-server/serve-static'
 import { createApp } from './app.ts'
 import { autoRelease } from './checkout.ts'
 import { openDb } from './db.ts'
+import { refreshPrices } from './values.ts'
 import { flush, sendersFrom, smsFrom } from './messages.ts'
 import { diskPhotos } from './photos.ts'
 
@@ -27,6 +28,9 @@ if (existsSync('dist/index.html')) {
 }
 // Aunque nadie abra la app, los plazos vencidos se cierran.
 setInterval(() => autoRelease(db), 60 * 60e3).unref()
+// Precios de referencia desde PriceCharting, si está contratado.
+const { PRICECHARTING_TOKEN, USD_CLP } = process.env
+if (PRICECHARTING_TOKEN && Number(USD_CLP) > 0) setInterval(() => refreshPrices(db, PRICECHARTING_TOKEN, Number(USD_CLP)).catch(e => console.error(e)), 60 * 60e3).unref()
 // Correos y WhatsApp pendientes, si hay servicios configurados.
 const senders = sendersFrom(process.env)
 let sending = false

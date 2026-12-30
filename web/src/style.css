@@ -165,3 +165,8 @@ input[type=range] { width: 100%; accent-color: var(--tag) }
 .top .panel { order: 2; font-weight: 700; font-size: .85rem; text-decoration: none; color: var(--tag); padding: 6px 4px }
 
 form[hidden] { display: none }
+
+.perks { padding-left: 1.1rem; display: grid; gap: .5rem }
+.values dt small { display: block }
+.prices li form { display: flex; gap: .5rem; align-items: center; flex-wrap: wrap }
+.prices input { max-width: 9rem }

@@ -1,8 +1,8 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent, Fragment } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
-import { CONDITION, DEFAULT_RATES, HttpError, STATUS, ago, api, clp, place, useApi, useRemoteChange, useSession, type Listing, type Profile, type Rates, type Trade, type TradeRow } from '../lib.ts'
+import { CONDITION, DEFAULT_RATES, HttpError, STATUS, ago, api, clp, place, useApi, useRemoteChange, useSession, type Listing, type Profile, type Rates, type Trade, type TradeRow, SOURCE } from '../lib.ts'
 import { Choice, Cover, Empty, Err, Icon, MoneySummary, Loading, Table, ask } from '../ui.tsx'
-import { Deal } from './Deal.tsx'
+import { Deal, Freight } from './Deal.tsx'
 import { Money } from './Publish.tsx'
 
 const Status = ({ t }: { t: { status: Trade['status']; my_turn: boolean } }) =>
@@ -119,6 +119,9 @@ export function TradePage() {
     <h1><Link to={`/u/${t.other.id}`}>{name}</Link></h1>
     <p><Status t={t} /> {place(t.other) && <span className="muted small">{place(t.other)}</span>}</p>
     <div className="deal"><Table p={p} me={me!.id} other={name} />{p.message && <p className="pre quote">{p.author_id === me!.id ? 'Tú' : name}: {p.message}</p>}</div>
+    {t.values.some(v => v.mine) && t.values.some(v => !v.mine) && <section className="values"><h2>Valor de mercado</h2>
+      <dl className="fee">{t.values.map(v => <Fragment key={v.listing_id}><dt>{v.mine ? 'Entregas' : 'Recibes'}: {v.title}<small className="muted"> · {SOURCE[v.source]}</small></dt><dd>{clp(v.value)}</dd></Fragment>)}</dl>
+      {t.money.swap > 0 && <p className="muted small">Cada persona paga {String(t.money.swap_rate).replace('.', ',')}% del valor de lo que recibe.</p>}</section>}
     {t.status === 'pending' && <MoneySummary m={t.money} />}
     <Err>{err}</Err>
     {t.my_turn && <div className="actions main">
@@ -129,6 +132,7 @@ export function TradePage() {
     {t.status === 'accepted' && <Deal t={t} me={me!.id} act={act} busy={busy} />}
     {t.status === 'completed' && <><p className="note">Trato completado.{t.money.status === 'held' && (t.money.pay > 0 || t.money.payout > 0) ? ' El dinero está en revisión: se libera cuando Gms4All lo apruebe.' : t.money.payout > 0 && ` Se te liberaron ${clp(t.money.payout)}.`}</p><MoneySummary m={t.money} /></>}
     {t.status === 'cancelled' && t.money.pay > 0 && (t.money.status === 'held' || t.money.status === 'refunded') && <p className="note">{t.money.status === 'held' ? `Tu pago de ${clp(t.money.pay)} está en revisión: se devuelve cuando Gms4All lo apruebe.` : `Se te devolvieron ${clp(t.money.pay)}.`}</p>}
+    {t.status === 'completed' && <Freight t={t} act={act} busy={busy} />}
     {t.status === 'completed' && !t.i_rated && <Rate name={name} onSend={b => act('rating', b)} />}
     <section><h2>Mensajes</h2><ol className="feed">{feed.map(f => 'p' in f && f.p
       ? <li key={f.k} className="ev"><b>{f.p.author_id === me!.id ? 'Tú' : name}</b> {f.n === 0 ? (f.p.author_id === me!.id ? 'hiciste' : 'hizo') + ' la primera oferta' : (f.p.author_id === me!.id ? 'enviaste' : 'envió') + ' una nueva propuesta'}: {summary(f.p, me!.id)}{f.p.message && f.p !== p && <> “{f.p.message}”</>} <small>· {ago(f.at)}</small></li>

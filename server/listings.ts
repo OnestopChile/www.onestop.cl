@@ -2,6 +2,7 @@ import type { Db } from './store.ts'
 import { ApiError, amount, bad, oneOf, text } from './errors.ts'
 import { ACCESSORIES, DELIVERY, levelOf, type Delivery } from './kinds.ts'
 import { getRates } from './rates.ts'
+import { valueOf } from './values.ts'
 import { platformById, platforms } from './platforms.ts'
 import { ftsQuery, normalize, searchable } from './text.ts'
 
@@ -30,7 +31,7 @@ export function searchGames(db: Db, q: string, platform: string, limit: number, 
 
 const COLS = `l.id, l.user_id, l.kind, l.platform, l.game_id, l.title, l.condition, l.completeness, l.description, l.wants,
   l.accepts_trade, l.accepts_money, l.price, l.plan, l.delivery, l.photos, l.status, l.created_at, l.updated_at, g.year,
-  u.name AS user_name, u.region, u.comuna`
+  u.name AS user_name, u.region, u.comuna, u.premium_until > unixepoch() * 1000 AS premium`
 const FROM = 'FROM listings l JOIN users u ON u.id = l.user_id LEFT JOIN games g ON g.id = l.game_id'
 // Una publicación calza con un deseo si es el mismo juego, o la misma consola.
 const FITS = `w.kind = l.kind AND w.platform = l.platform AND (l.kind = 'console' OR w.game_id = l.game_id)`
@@ -40,7 +41,7 @@ const matches = (me: number) => `,
      AND (m.kind = 'console' OR w.game_id = m.game_id) WHERE m.user_id = ${me} AND l.user_id <> ${me} AND m.status = 'active' LIMIT 1) AS they_want`
 
 export const shape = (r: any) => ({
-  ...r, photos: JSON.parse(r.photos), accepts_trade: !!r.accepts_trade, accepts_money: !!r.accepts_money,
+  ...r, premium: !!r.premium, photos: JSON.parse(r.photos), accepts_trade: !!r.accepts_trade, accepts_money: !!r.accepts_money,
   i_want: !!r.i_want, they_want: r.they_want ?? null,
 })
 export type Filters = { q?: string; platform?: string; family?: string; featured?: boolean; kind?: string; region?: string; accepts?: string; match?: boolean; user?: number; before?: number; limit?: number }
@@ -52,7 +53,7 @@ export function findListings(db: Db, me: number | null, f: Filters) {
   if (f.user) eq('l.user_id = ?', f.user)
   if (f.platform) eq('l.platform = ?', f.platform)
   if (f.kind) eq('l.kind = ?', f.kind)
-  if (f.featured) { const ids = getRates(db).levels.filter(l => l.turns).map(l => l.id); where.push(`l.plan IN (${ids.map(() => '?')})`); args.push(...ids) }
+  if (f.featured) { const ids = getRates(db).levels.filter(l => l.turns).map(l => l.id); where.push(`(l.plan IN (${ids.map(() => '?')}) OR u.premium_until > ?)`); args.push(...ids, Date.now()) }
   if (['sony', 'microsoft', 'nintendo', 'retro'].includes(f.family ?? '')) { const ids = family(f.family!); where.push(`l.platform IN (${ids.map(() => '?')})`); args.push(...ids) }
   if (f.region) eq('u.region = ?', f.region)
   if (f.accepts === 'trade') where.push('l.accepts_trade = 1')
@@ -68,7 +69,9 @@ export function getListing(db: Db, me: number | null, id: number) {
   const r = db.get(`SELECT ${COLS} ${matches(me ?? 0)} ${FROM} WHERE l.id = ?`, id)
   const hidden = r && r.user_id !== me && db.get('SELECT state FROM users WHERE id = ?', r.user_id)!.state === 'baja'
   if (!r || r.status === 'removed' || hidden) throw new ApiError(404, 'Esta publicación ya no existe')
-  return shape(r)
+  // El valor de mercado se muestra cuando hay con qué compararlo, no cuando solo existe lo que pide su dueño.
+  const market = valueOf(db, r as any)
+  return { ...shape(r), market: market.source === 'declarado' ? null : market }
 }
 
 function parse(db: Db, b: Record<string, unknown>, hasPhoto: HasPhoto) {

@@ -38,3 +38,4 @@ export const DELIVERY = {
   persona: { name: 'Solo en persona', own: 'Se entrega en mano; quien recibe lo revisa ahí.', other: 'entrega solo en persona: revísalo antes de dar tu conformidad.' },
 } as const
 export type Delivery = keyof typeof DELIVERY
+export const clp = (n: number) => `$${Math.round(n).toLocaleString('es-CL')}`

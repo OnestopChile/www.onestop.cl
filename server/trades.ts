@@ -1,10 +1,11 @@
+import { freight, requestFreight } from './premium.ts'
 // Negociación: un trato es una serie de propuestas. La última es la vigente y
 // le toca responder a quien NO la escribió: aceptar, rechazar o contraofertar.
 import type { Db } from './store.ts'
 import { ApiError, amount, bad, idList, text } from './errors.ts'
 import { shape } from './listings.ts'
 import { HOLIDAYS, RELEASE_DAYS, addBusinessDays, type Delivery } from './kinds.ts'
-import { fixMoney, myMoney, paidUp, preview } from './money.ts'
+import { fixMoney, myMoney, paidUp, preview, itemsOf } from './money.ts'
 import { notify } from './notify.ts'
 
 type Trade = { id: number; listing_id: number; owner_id: number; proposer_id: number; status: string; owner_done: number; proposer_done: number; dispute: string; dispute_by: number | null }
@@ -257,12 +258,23 @@ export function getTrade(db: Db, me: number, id: number) {
     // El teléfono y la dirección solo se comparten una vez cerrado el acuerdo.
     other: db.get(`SELECT id, name, region, comuna${open ? ', phone' : ''} FROM users WHERE id = ?`, other),
     money, all_paid: open && paidUp(db, id), my_delivery: deliveryOf(db, last.id, me), their_delivery: deliveryOf(db, last.id, other),
+    // Tasación de lo que cambia de manos.
+    values: itemsOf(db, last.id).map(l => ({ listing_id: l.id, title: l.title, mine: l.user_id === me, ...db.get<{ value: number; source: string }>('SELECT value, source FROM deal_values WHERE trade_id = ? AND listing_id = ?', id, l.id) ?? { value: l.value, source: l.source } })),
+    freight: freight(db, me, id, sender => payerOf(db, t, sender)),
     shipments: db.all('SELECT user_id, method, tracking, sent_at, received_at, photos, proof FROM shipments WHERE trade_id = ?', id).map(s => ({ ...s, photos: JSON.parse(s.photos) })),
     my_address: address(me), their_address: address(other),
     dispute: t.dispute ? { reason: t.dispute, mine: t.dispute_by === me } : null,
     release_at: releaseAt(db, t),
     messages: db.all('SELECT id, user_id, kind, body, created_at FROM messages WHERE trade_id = ? ORDER BY id', id),
   }
+}
+/** Quién paga el courier de lo que envía `sender`: él mismo, o quien lo recibe si así se publicó. */
+export const payerOf = (db: Db, t: Trade, sender: number) => deliveryOf(db, current(db, t.id).id, sender) === 'comprador' ? (sender === t.owner_id ? t.proposer_id : t.owner_id) : sender
+export function askFreight(db: Db, me: number, id: number, b: Body, hasPhoto: (n: string) => boolean) {
+  db.tx(() => {
+    const { t } = load(db, me, id)
+    requestFreight(db, me, id, b, freight(db, me, id, sender => payerOf(db, t, sender)), hasPhoto)
+  })
 }
 const UNREAD = `(t.last_actor <> :me AND t.last_at > CASE WHEN t.owner_id = :me THEN t.owner_read_at ELSE t.proposer_read_at END)`
 export function listTrades(db: Db, me: number) {

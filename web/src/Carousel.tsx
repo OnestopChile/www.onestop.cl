@@ -5,7 +5,7 @@ import { Cover, Price } from './ui.tsx'
 
 /** Reparte las apariciones de cada publicación según su nivel, sin ponerlas seguidas cuando se puede. */
 function rotation(list: Listing[], rates: Rates) {
-  const pool = list.map(l => ({ l, weight: levelOf(rates, l.plan).turns, current: 0 })).filter(x => x.weight)
+  const pool = list.map(l => ({ l, weight: Math.max(levelOf(rates, l.plan).turns, l.premium ? 1 : 0), current: 0 })).filter(x => x.weight)
   const total = pool.reduce((n, x) => n + x.weight, 0)
   return Array.from({ length: Math.min(total, 12) }, () => {
     let best = pool[0]
@@ -36,5 +36,5 @@ export function Carousel({ title, list, rates }: { title: string; list: Listing[
     <ul ref={ref} onPointerEnter={hold(true)} onPointerLeave={hold(false)} onPointerDown={hold(true)} onPointerCancel={hold(false)} onFocus={hold(true)} onBlur={hold(false)}>{slides.map((l, i) => {
       const repeat = seen.has(l.id), level = levelOf(rates, l.plan); seen.add(l.id)
       return <li key={i} aria-hidden={repeat || undefined} className={level.turns > 1 ? 'premium' : ''}><Link to={`/p/${l.id}`} state={{ bg: loc }} tabIndex={repeat ? -1 : undefined}>
-        <Cover l={l} /><span><b>{l.title}</b><small>{l.price && l.accepts_money ? <Price n={l.price} /> : 'Cambio'}</small></span>{level.turns > 1 && <i>{level.name}</i>}</Link></li> })}</ul></section>
+        <Cover l={l} /><span><b>{l.title}</b><small>{l.price && l.accepts_money ? <Price n={l.price} /> : 'Cambio'}</small></span>{level.turns > 1 ? <i>{level.name}</i> : l.premium && <i>Premium</i>}</Link></li> })}</ul></section>
 }

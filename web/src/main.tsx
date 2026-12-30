@@ -1,3 +1,4 @@
+import { PremiumPage } from './pages/Premium.tsx'
 import '@fontsource-variable/archivo/wdth.css'
 import './style.css'
 import './fondos.css'
@@ -92,6 +93,7 @@ function Screens() {
         <Route path="tratos/:id/contraoferta" element={<CounterPage />} />
         <Route path="perfil" element={<MyProfile />} />
         <Route path="admin" element={<AdminPage />} />
+        <Route path="premium" element={<PremiumPage />} />
         <Route path="ayuda" element={<HelpPage />} />
         <Route path="ayuda/:id" element={<TicketPage />} />
       </Route>

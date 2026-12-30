@@ -9,6 +9,7 @@ import { openDb } from './db.ts'
 import { seedDemo } from './demo-data.ts'
 import { diskPhotos } from './photos.ts'
 import { flush, sendersFrom } from './messages.ts'
+import { refreshPrices } from './values.ts'
 import { addBusinessDays } from './kinds.ts'
 import { listTrades } from './trades.ts'
 
@@ -616,4 +617,63 @@ test('contacto de soporte: se edita en el panel y aparece cuando el número est�
   assert.equal(r.status, 409)
   assert.equal(r.data.support, 'ayuda@gms4all.cl')
   assert.ok(r.data.error.includes('ayuda@gms4all.cl'))
+})
+
+test('intercambio: se tasan los dos productos y el 2,5% sale del valor de mercado, fijo al aceptar', async () => {
+  const { db, users: [ana, beto, jefa] } = await setup('ana', 'beto', 'jefa')
+  db.run(`UPDATE users SET admin = 1 WHERE email = 'jefa@x.cl'`)
+  const a = await listing(ana), b = await listing(beto)
+  const id = (await beto('POST', '/api/trades', { listing_id: a, items: [a, b] })).data.id
+  const prices = (await jefa('GET', '/api/admin')).data.prices
+  assert.equal(prices.length >= 1, true)
+  await jefa('PUT', '/api/admin/prices', { key: prices[0].key, value: 100000 })
+  const t = (await beto('GET', `/api/trades/${id}`)).data
+  assert.equal(t.values.length, 2)
+  assert.ok(t.values.some((v: any) => v.value === 100000 && v.source === 'admin'))
+  const before = t.money.swap
+  await ana('POST', `/api/trades/${id}/accept`, { proposal_id: t.proposals[0].id })
+  await jefa('PUT', '/api/admin/prices', { key: prices[0].key, value: 500000 })
+  const after = (await beto('GET', `/api/trades/${id}`)).data
+  assert.equal(after.money.swap, before)
+  assert.ok(after.values.some((v: any) => v.value === 100000))
+})
+
+test('PriceCharting: solo se acepta el juego con el mismo nombre', async () => {
+  const { db, users: [ana] } = await setup('ana')
+  await listing(ana)
+  const title = db.get('SELECT title FROM listings')!.title as string
+  const reply = (name: string) => (async () => new Response(JSON.stringify({ 'product-name': name, 'cib-price': 2000, 'loose-price': 1000, 'new-price': 3000 }))) as typeof fetch
+  await refreshPrices(db, 't', 950, reply('Otro juego'))
+  assert.equal(db.get('SELECT count(*) AS n FROM market_prices')!.n, 0)
+  await refreshPrices(db, 't', 950, reply(title))
+  assert.equal(db.get('SELECT count(*) AS n FROM market_prices')!.n, 1)
+})
+
+test('Premium: límite de publicaciones, aviso de deseos y reembolso de envío con aprobación', async () => {
+  const { db, users: [ana, beto, jefa] } = await setup('ana', 'beto', 'jefa')
+  db.run(`UPDATE users SET admin = 1 WHERE email = 'jefa@x.cl'`)
+  const plan = { price: 6990, free_shipments: 2, ship_cap: 3500, free_listings: 1 }
+  assert.equal((await jefa('PUT', '/api/admin/settings', { premium: plan })).status, 200)
+  const l = await listing(ana)
+  const data = db.get('SELECT platform, game_id FROM listings WHERE id = ?', l)!
+  const extra = { kind: 'game', platform: data.platform, game_id: data.game_id, condition: 'bueno', completeness: 'completo', accepts_trade: true, accepts_money: true, price: 10000 }
+  assert.equal((await ana('POST', '/api/listings', extra)).status, 403)
+  await beto('POST', '/api/wishes', { kind: 'game', platform: data.platform, game_id: data.game_id })
+  await beto('POST', '/api/premium')
+  assert.equal((await ana('POST', '/api/premium')).status, 200)
+  assert.equal((await ana('POST', '/api/listings', extra)).status, 200)
+  assert.ok(db.get(`SELECT 1 FROM notifications WHERE title LIKE 'Publicaron algo%'`))
+  const id = (await beto('POST', '/api/trades', { listing_id: l, items: [l], cash: 10000, cash_from: 'me' })).data.id
+  await ana('POST', `/api/trades/${id}/accept`, { proposal_id: (await ana('GET', `/api/trades/${id}`)).data.proposals[0].id })
+  await beto('POST', `/api/trades/${id}/pay`)
+  await beto('POST', `/api/trades/${id}/address`, { address: 'Los Robles 123, Ñuñoa' })
+  await ana('POST', `/api/trades/${id}/ship`, { method: 'starken', photos: PHOTOS, tracking: '123456' })
+  assert.equal((await ana('POST', `/api/trades/${id}/freight`, { amount: 9000, receipt: PHOTOS[0] })).status, 409)
+  await beto('POST', `/api/trades/${id}/received`)
+  const r = await ana('POST', `/api/trades/${id}/freight`, { amount: 9000, receipt: PHOTOS[0] })
+  assert.equal(r.data.freight.request.amount, 3500)
+  assert.equal(r.data.freight.request.status, 'pendiente')
+  const req = (await jefa('GET', '/api/admin')).data.premium.requests[0]
+  assert.equal((await ana('POST', `/api/admin/reimbursements/${req.id}`, { action: 'aprobar' })).status, 403)
+  assert.equal((await jefa('POST', `/api/admin/reimbursements/${req.id}`, { action: 'aprobar' })).data.premium.requests[0].status, 'pagado')
 })

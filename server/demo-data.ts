@@ -1,3 +1,4 @@
+import { keyOf, setPrice } from './values.ts'
 // Datos de ejemplo. Los usan `npm run seed:demo` y la app de demostración.
 import { createListing, searchGames } from './listings.ts'
 import type { Db } from './store.ts'
@@ -35,6 +36,8 @@ export function seedDemo(db: Db, pw: string) {
   const silent = put(nico, 'ps2', 'silent hill 2', 60000, { plan: 'kratos', description: 'Edición americana. El disco tiene un rayón leve que no afecta.', wants: 'Algún Zelda de Switch o RPG para PS5.' })
   const totk = put(cata, 'switch', 'zelda tears of the kingdom', 35000, { plan: 'tetris', condition: 'como_nuevo', wants: 'Survival horror de PS2 o RPG de PS5.' })
   const gow = put(nico, 'ps2', 'god of war', 18000)
+  // Precios inventados para la demostración: se muestran como “de ejemplo”.
+  for (const [id, value] of [[silent, 52000], [totk, 38000], [gow, 14000]] as const) setPrice(db, keyOf(db.get('SELECT kind, platform, game_id, title FROM listings WHERE id = ?', id) as any), value, 'ejemplo')
   wish(cata, 'ps2', 'silent hill 2'); wish(cata, 'n64', 'zelda ocarina of time'); wish(cata, 'ps2')
   wish(nico, 'switch', 'zelda tears of the kingdom'); wish(nico, 'ps5', 'elden ring'); wish(javi, 'snes', 'super metroid'); wish(javi, 'gamecube')
   // Cuenta de administración de la demostración (la cuarta).

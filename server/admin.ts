@@ -1,11 +1,13 @@
+import { decideFreight, getPlan, overviewPremium, type Plan } from './premium.ts'
+import { clearPrice, priceList, setPrice } from './values.ts'
 // Vista de quien administra la plataforma. La marca de administrador solo se pone desde el servidor (scripts/admin.ts).
 import type { Db } from './store.ts'
-import { ApiError, bad, oneOf, text } from './errors.ts'
+import { ApiError, bad, oneOf, text, amount } from './errors.ts'
 import { notify } from './notify.ts'
 import { getRates, setRates } from './rates.ts'
 import { allTickets } from './support.ts'
 import { isLate, resolveDispute } from './checkout.ts'
-import { HOLIDAYS } from './kinds.ts'
+import { HOLIDAYS, clp } from './kinds.ts'
 import { event, refundMoney, releaseMoney, type Trade } from './trades.ts'
 
 type Body = Record<string, unknown>
@@ -16,8 +18,8 @@ const meta = (db: Db, key: string) => { const r = db.get('SELECT value FROM meta
 const setMeta = (db: Db, key: string, v: unknown) => db.run('INSERT OR REPLACE INTO meta (key, value) VALUES (?,?)', key, JSON.stringify(v))
 const log = (db: Db, me: number, action: string) => db.run('INSERT INTO admin_log (admin_id, action, created_at) VALUES (?,?,?)', me, action.slice(0, 200), Date.now())
 
-export type Settings = { approve: boolean; review: boolean; holidays: string[]; support: string }
-export const getSettings = (db: Db): Settings => ({ approve: false, review: true, support: '', holidays: HOLIDAYS, ...meta(db, 'settings') })
+export type Settings = { approve: boolean; review: boolean; holidays: string[]; support: string; premium: Plan }
+export const getSettings = (db: Db): Settings => ({ approve: false, review: true, support: '', holidays: HOLIDAYS, ...meta(db, 'settings'), premium: getPlan(db) })
 
 /** Apariencia que la administración puede cambiar. Vacío: se usa la que trae la app. */
 export const SLOTS = ['portada', 'inicio', 'catalogo', 'publicar', 'tratos', 'perfil', 'avisos', 'publicacion', 'registro'] as const
@@ -51,6 +53,13 @@ export function saveSettings(db: Db, me: number, b: Body) {
     const digits = v.replace(/[\s().-]/g, '')
     next.support = v.includes('@') ? v : /^9\d{8}$/.test(digits) ? `+56${digits}` : /^569\d{8}$/.test(digits) ? `+${digits}` : v
     log(db, me, v ? `Cambió el contacto de soporte a ${v}` : 'Quitó el contacto de soporte')
+  }
+  if (b.premium !== undefined) {
+    const p = (b.premium ?? {}) as Body
+    const n = (key: keyof Plan, label: string, max: number) => { const v = amount(p[key], label); if (v > max) throw bad(`${label}: máximo ${max}`); return v }
+    next.premium = { price: n('price', 'Precio mensual', 100_000), free_shipments: n('free_shipments', 'Envíos gratis al mes', 30), ship_cap: n('ship_cap', 'Tope por envío', 50_000), free_listings: n('free_listings', 'Publicaciones sin Premium', 500) }
+    if (!next.premium.price || !next.premium.free_listings) throw bad('El precio y las publicaciones deben ser mayores que cero')
+    log(db, me, `Premium: ${clp(next.premium.price)} al mes, ${next.premium.free_shipments} envíos de hasta ${clp(next.premium.ship_cap)}`)
   }
   if (b.holidays !== undefined) {
     const list = b.holidays
@@ -100,6 +109,26 @@ export function freePhone(db: Db, me: number, id: number) {
     db.run(`INSERT INTO phone_changes (user_id, old_phone, new_phone, created_at) VALUES (?,?,'',?)`, id, u.phone, Date.now())
     notify(db, id, null, 'Quitamos el teléfono de tu cuenta', 'Agrega tu número actual en Perfil, “Cambiar teléfono”.')
     log(db, me, `Liberó el número ${u.phone} de ${u.name} (#${id})`)
+  })
+}
+export function savePrice(db: Db, me: number, b: Body) {
+  db.tx(() => {
+    const key = text(b, 'key', 'Producto', 200, 3), item = priceList(db).find(p => p.key === key)
+    if (!item) throw new ApiError(404, 'Ese producto ya no está publicado')
+    if (b.value === null) clearPrice(db, key)
+    else {
+      const value = amount(b.value, 'Valor de mercado')
+      if (!value) throw bad('Escribe un valor mayor que cero')
+      setPrice(db, key, value)
+    }
+    log(db, me, b.value === null ? `Quitó la referencia de ${item.label}` : `Fijó ${item.label} en ${clp(b.value as number)}`)
+  })
+}
+export function freightDecision(db: Db, me: number, id: number, b: Body) {
+  const ok = oneOf(b, 'action', 'decisión', ['aprobar', 'rechazar']) === 'aprobar'
+  db.tx(() => {
+    const r = decideFreight(db, id, ok)
+    log(db, me, `${ok ? 'Aprobó' : 'Rechazó'} un reembolso de envío de ${clp(r.amount)} (trato #${r.trade_id})`)
   })
 }
 export function listings(db: Db, q: string) {
@@ -171,6 +200,7 @@ export function overview(db: Db) {
       waiting: count(`SELECT count(*) AS n FROM users WHERE state = 'pendiente'`),
     },
     tickets: allTickets(db),
+    premium: overviewPremium(db), prices: priceList(db),
     messages: db.all('SELECT m.id, m.channel, m.to_address, m.subject, m.status, m.error, m.created_at, u.name FROM outbox m JOIN users u ON u.id = m.user_id ORDER BY m.id DESC LIMIT 60'),
     trades: trades.map(t => ({ ...t, late: late.has(t.id), release: (t.status === 'completed' || t.status === 'cancelled') && !!db.get(`SELECT 1 FROM deal_money WHERE trade_id = ? AND status = 'held'`, t.id), photos: db.all('SELECT u.name, s.photos, s.proof FROM shipments s JOIN users u ON u.id = s.user_id WHERE s.trade_id = ?', t.id).flatMap(s => [...JSON.parse(s.photos) as string[], ...s.proof ? [s.proof as string] : []].map(file => ({ name: s.name as string, file }))), parts: db.all('SELECT u.name, u.phone, m.pay, m.payout, m.sale, m.swap, m.deposit, m.forfeit, m.status FROM deal_money m JOIN users u ON u.id = m.user_id WHERE m.trade_id = ?', t.id) })),
     log: db.all('SELECT a.id, a.action, a.created_at, u.name FROM admin_log a JOIN users u ON u.id = a.admin_id ORDER BY a.id DESC LIMIT 60'),

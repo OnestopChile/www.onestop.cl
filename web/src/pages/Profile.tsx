@@ -37,6 +37,7 @@ export function MyProfile() {
   return <>
     <h1>{me.name}</h1>
     <p><Stars n={me.rating} count={me.ratings} /> · <span className="small">{deals(me.completed)}</span></p>
+    <p><Link className="btn ghost" to="/premium">{me.premium_until > Date.now() ? 'Premium activo' : 'Hazte Premium'}</Link></p>
     <section><h2>Publicado</h2>{!data ? <Loading /> : data.listings.length ? <Items items={data.listings} /> : <p className="muted">Todavía nada. <Link to="/publicar">Publica tu primer juego</Link></p>}</section>
     <section><h2>Lo que busco</h2>
       <Wishes list={me.wishes} onRemove={async w => { await api(`/wishes/${w.id}`, 'DELETE').catch(e => setError(e.message)); refresh() }} />

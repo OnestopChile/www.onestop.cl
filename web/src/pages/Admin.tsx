@@ -2,14 +2,14 @@
 import { useState, type FormEvent } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { BUNDLED, PLACES, chosen, imageUrl, type Place } from '../look.ts'
-import { ago, api, clp, useApi, useRemoteChange, useSession, type AdminListing, type AdminUser, type Look, type Overview, type Rates } from '../lib.ts'
+import { ago, api, clp, useApi, useRemoteChange, useSession, type AdminListing, type AdminUser, type Look, type Overview, type Rates, SOURCE } from '../lib.ts'
 import { Empty, Err, Loading, PackagePhotos, ask } from '../ui.tsx'
 import { TICKET_STATE, topicName } from './Help.tsx'
 import { shrink } from './Publish.tsx'
 
 const MONEY: Record<string, string> = { due: 'Por pagar', held: 'Retenido', released: 'Liberado', refunded: 'Devuelto', void: 'Anulado' }
 const STATE: Record<string, string> = { accepted: 'En curso', completed: 'Completado', cancelled: 'Anulado' }
-const TABS = [['resumen', 'Resumen'], ['temas', 'Temas'], ['usuarios', 'Usuarios'], ['publicaciones', 'Publicaciones'], ['tratos', 'Transacciones'], ['comisiones', 'Comisiones'], ['apariencia', 'Apariencia'], ['mensajes', 'Mensajes'], ['bitacora', 'Bitácora']] as const
+const TABS = [['resumen', 'Resumen'], ['temas', 'Temas'], ['usuarios', 'Usuarios'], ['publicaciones', 'Publicaciones'], ['tratos', 'Transacciones'], ['comisiones', 'Comisiones'], ['premium', 'Premium'], ['precios', 'Precios'], ['apariencia', 'Apariencia'], ['mensajes', 'Mensajes'], ['bitacora', 'Bitácora']] as const
 type Props = { d: Overview; change: (path: string, method: string, body: object) => Promise<void> }
 
 export function AdminPage() {
@@ -24,7 +24,7 @@ export function AdminPage() {
     try { set(await api(`/admin/${path}`, method, body)); await refresh() } catch (e) { setErr((e as Error).message); throw e }
   }
   const tab = params.get('ver') ?? 'resumen', x = d.totals
-  const pending: Record<string, number> = { temas: x.tickets, usuarios: x.waiting, tratos: x.disputes + x.late + x.releases }
+  const pending: Record<string, number> = { temas: x.tickets, usuarios: x.waiting, tratos: x.disputes + x.late + x.releases, premium: d.premium.requests.filter(r => r.status === 'pendiente').length }
   const go = (v: string) => { setErr(''); setParams({ ver: v }, { replace: true }) }
   const p = { d, change }
   return <div className="admin">
@@ -37,6 +37,8 @@ export function AdminPage() {
     {tab === 'publicaciones' && <Listings {...p} />}
     {tab === 'tratos' && <Deals {...p} />}
     {tab === 'comisiones' && <><RatesForm {...p} /><Holidays {...p} /></>}
+    {tab === 'premium' && <PremiumAdmin {...p} />}
+    {tab === 'precios' && <Prices {...p} />}
     {tab === 'apariencia' && <Appearance {...p} />}
     {tab === 'mensajes' && <><p className="muted small">Correos y WhatsApp automáticos. “Pendiente” significa que aún no salió; sin un servicio conectado, ninguno sale.</p>
       {d.messages.length ? <ul className="deals">{d.messages.map(m => <li key={m.id}><p><b>{m.channel === 'email' ? 'Correo' : 'WhatsApp'} a {m.name}</b><span className="muted">{m.status === 'enviado' ? 'Enviado' : m.status === 'error' ? 'Falló' : 'Pendiente'}</span></p>
@@ -98,6 +100,40 @@ function Support({ d, change }: Props) {
       <small>Lo ve quien no puede registrarse porque su número ya está en uso.</small></label>
     <button className="btn ghost" disabled={v.trim() === d.settings.support}>Guardar</button>{saved && <p className="muted small">Guardado.</p>}
   </form>
+}
+
+function PremiumAdmin({ d, change }: Props) {
+  const [plan, setPlan] = useState(d.settings.premium), [saved, setSaved] = useState(false)
+  const field = (key: keyof typeof plan, label: string) => <label>{label}<input inputMode="numeric" value={plan[key]} onChange={e => { setPlan({ ...plan, [key]: Number(e.target.value.replace(/\D/g, '')) }); setSaved(false) }} /></label>
+  const save = (e: FormEvent) => { e.preventDefault(); change('settings', 'PUT', { premium: plan }).then(() => setSaved(true), () => {}) }
+  const decide = async (id: number, action: 'aprobar' | 'rechazar', question: string, yes: string) => { if (await ask(question, yes)) await change(`reimbursements/${id}`, 'POST', { action }).catch(() => {}) }
+  return <>
+    <p>{d.premium.active} con Premium activo · {clp(d.premium.collected)} cobrado en total{' '}<span className="muted small">(los pagos de prueba no mueven dinero)</span></p>
+    <form className="form" onSubmit={save}>
+      {field('price', 'Precio por 30 días')}{field('free_shipments', 'Envíos gratis cada 30 días')}{field('ship_cap', 'Tope devuelto por envío')}{field('free_listings', 'Publicaciones activas sin Premium')}
+      <p className="muted small">Si alguien usa todos sus envíos, te cuesta hasta {clp(plan.free_shipments * plan.ship_cap)} de {clp(plan.price)}.</p>
+      <button className="btn">Guardar plan</button>{saved && <p className="muted small">Guardado.</p>}
+    </form>
+    <h2>Reembolsos de envío</h2>
+    <p className="muted small">Al aprobar, transfiere tú el dinero: todavía no hay pasarela que lo haga sola.</p>
+    {d.premium.requests.length ? <ul className="deals">{d.premium.requests.map(r => <li key={r.id} className={r.status === 'pendiente' ? 'warnbox' : ''}>
+      <p><b>{r.name} · {clp(r.amount)}</b><span className="muted">{r.status === 'pendiente' ? 'Por aprobar' : r.status === 'pagado' ? 'Aprobado' : 'Rechazado'}</span></p>
+      <p className="small">Trato #{r.trade_id} · <Phone n={r.phone} /></p>
+      <PackagePhotos photos={[{ file: r.receipt, label: 'Boleta' }]} />
+      {r.status === 'pendiente' && <div className="actions"><button className="btn" onClick={() => decide(r.id, 'aprobar', `¿Aprobar ${clp(r.amount)} para ${r.name}?`, 'Aprobar')}>Aprobar reembolso</button>
+        <button className="btn ghost" onClick={() => decide(r.id, 'rechazar', '¿Rechazar este reembolso?', 'Rechazar')}>Rechazar</button></div>}</li>)}</ul> : <p className="muted">Sin solicitudes.</p>}
+  </>
+}
+
+function Prices({ d, change }: Props) {
+  const [edit, setEdit] = useState<Record<string, string>>({})
+  const save = (key: string, value: number | null) => change('prices', 'PUT', { key, value }).then(() => setEdit(e => ({ ...e, [key]: '' })), () => {})
+  return <><p className="muted small">La app tasa cada producto sola. Escribe un precio solo si quieres mandar tú sobre ese cálculo.</p>
+    <ul className="deals prices">{d.prices.map(p => <li key={p.key}>
+      <p><b>{p.label}</b><span>{clp(p.value)}</span></p>
+      <p className="muted small">{p.platform} · {SOURCE[p.source]} · su dueño declaró {clp(p.declared)}</p>
+      <form onSubmit={e => { e.preventDefault(); save(p.key, Number(edit[p.key])) }}><input inputMode="numeric" aria-label={`Precio de ${p.label}`} placeholder="Tu precio" value={edit[p.key] ?? ''} onChange={e => setEdit({ ...edit, [p.key]: e.target.value.replace(/\D/g, '') })} />
+        <button className="btn ghost" disabled={!Number(edit[p.key])}>Fijar</button>{(p.source === 'admin' || p.source === 'ejemplo') && <button type="button" className="link" onClick={() => save(p.key, null)}>Quitar</button>}</form></li>)}</ul></>
 }
 
 function Listings({ change }: Props) {

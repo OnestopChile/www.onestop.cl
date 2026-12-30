@@ -1,3 +1,4 @@
+import * as premium from './premium.ts'
 import { notify } from './notify.ts'
 import { queueMessages, type Sms } from './messages.ts'
 import { Hono, type Context } from 'hono'
@@ -133,7 +134,7 @@ export function createApp(db: Db, opt: Options) {
   app.get('/api/me', c => {
     const me = c.get('me')
     if (!me) return c.json({ user: null })
-    return c.json({ user: { ...profile(me), ...db.get<Record<string, string>>('SELECT email, phone, admin, state FROM users WHERE id = ?', me)! }, unread: trades.unreadCount(db, me), alerts: alertCount(db, me), latest: latestAlert(db, me) })
+    return c.json({ user: { ...profile(me), ...db.get<Record<string, string>>('SELECT email, phone, admin, state, premium_until FROM users WHERE id = ?', me)! }, unread: trades.unreadCount(db, me), alerts: alertCount(db, me), latest: latestAlert(db, me) })
   })
   app.post('/api/register', async c => {
     const b = await body(c)
@@ -235,11 +236,27 @@ export function createApp(db: Db, opt: Options) {
     const open = me && db.get(`SELECT id FROM trades WHERE listing_id = ? AND proposer_id = ? AND status = 'pending'`, l.id, me)
     return c.json({ ...l, owner: profile(l.user_id), open_trade: open ? open.id : null })
   })
-  app.post('/api/listings', async c => c.json({ id: createListing(db, member(c), await body(c), opt.photos.has) }))
+  app.post('/api/listings', async c => {
+    const me = member(c), data = await body(c)
+    premium.checkListingLimit(db, me)
+    const lid = createListing(db, me, data, opt.photos.has)
+    premium.alertWishes(db, lid)
+    return c.json({ id: lid })
+  })
+  app.get('/api/premium', c => c.json({ plan: premium.getPlan(db), until: c.get('me') ? premium.premiumUntil(db, c.get('me')!) : 0, test: !!opt.testPayments }))
+  app.post('/api/premium', c => {
+    const me = member(c)
+    // Sin pasarela de pago conectada no se puede cobrar.
+    if (!opt.testPayments) throw new ApiError(503, 'Todavía no podemos cobrar Premium. Intenta más adelante.')
+    premium.subscribe(db, me)
+    return c.json({ ok: true })
+  })
   app.put('/api/listings/:id', async c => { updateListing(db, member(c), id(c), await body(c), opt.photos.has); return c.json({ id: id(c) }) })
   app.post('/api/listings/:id/status', async c => {
     const me = auth(c)
-    setListingStatus(db, me, id(c), oneOf(await body(c), 'status', 'estado', ['active', 'paused', 'removed']))
+    const status = oneOf(await body(c), 'status', 'estado', ['active', 'paused', 'removed'])
+    if (status === 'active' && db.get(`SELECT 1 FROM listings WHERE id = ? AND user_id = ? AND status = 'paused'`, id(c), me)) premium.checkListingLimit(db, me)
+    setListingStatus(db, me, id(c), status)
     return c.json({ ok: true })
   })
   app.post('/api/uploads', async c => {
@@ -291,6 +308,8 @@ export function createApp(db: Db, opt: Options) {
   change('post', 'users/:id', (me, c, b) => admins.setUserState(db, me, id(c), b))
   change('post', 'listings/:id/remove', (me, c, b) => admins.removeListing(db, me, id(c), b))
   change('post', 'users/:id/free-phone', (me, c) => admins.freePhone(db, me, id(c)))
+  change('put', 'prices', (me, _, b) => admins.savePrice(db, me, b))
+  change('post', 'reimbursements/:id', (me, c, b) => admins.freightDecision(db, me, id(c), b))
   change('post', 'trades/:id/release', (me, c) => admins.approveRelease(db, me, id(c)))
   change('post', 'trades/:id/resolve', (me, c, b) => admins.resolve(db, me, id(c), b))
 
@@ -308,7 +327,7 @@ export function createApp(db: Db, opt: Options) {
   action('counter', active(trades.counter)); action('accept', active(trades.accept)); action('close', trades.close)
   action('complete', (db, me, id) => { trades.complete(db, me, id); checkout.announceDeadline(db, id) }); action('messages', trades.say); action('rating', trades.rate)
   action('pay', (db, me, id) => checkout.pay(db, me, id, !!opt.testPayments))
-  action('address', checkout.setAddress); action('ship', (db, me, id, b) => checkout.ship(db, me, id, b, opt.photos.has)); action('dispute', checkout.dispute); action('solved', checkout.withdrawDispute); action('received', checkout.received); action('delivered', (db, me, id, b) => checkout.delivered(db, me, id, b, opt.photos.has))
+  action('address', checkout.setAddress); action('ship', (db, me, id, b) => checkout.ship(db, me, id, b, opt.photos.has)); action('dispute', checkout.dispute); action('solved', checkout.withdrawDispute); action('received', checkout.received); action('freight', (db, me, id, b) => trades.askFreight(db, me, id, b, opt.photos.has)); action('delivered', (db, me, id, b) => checkout.delivered(db, me, id, b, opt.photos.has))
 
   app.all('/api/*', c => c.json({ error: 'No encontrado' }, 404))
   return app

@@ -9,15 +9,15 @@ const platforms = [['ps2', 'PlayStation 2', 'PS2', '#20359b', 'sobremesa', 2000]
 const person = (id: number, name: string) => ({ id, name, region: 'Valparaíso', comuna: 'Viña del Mar', bio: '', created_at: now, rating: 5, ratings: 8, completed: 8, wishes: [] })
 const listing = (id: number, user_id: number, platform: string, title: string, price: number | null, o: Partial<Listing> = {}): Listing => ({
   id, user_id, platform, title, price, kind: 'game', game_id: null, condition: 'bueno', completeness: 'completo', description: '', wants: '', accepts_trade: true, accepts_money: !!price, plan: 'snake', delivery: 'vendedor', photos: [],
-  status: 'active', created_at: now, year: null, user_name: 'Nico', region: 'Valparaíso', comuna: 'Viña del Mar', i_want: false, they_want: null, ...o })
+  status: 'active', created_at: now, year: null, user_name: 'Nico', region: 'Valparaíso', comuna: 'Viña del Mar', i_want: false, they_want: null, premium: false, ...o })
 const items = [listing(1, 2, 'ps2', 'Silent Hill 2', 60000, { i_want: true }), listing(2, 2, 'n64', 'Super Mario 64', 30000), listing(3, 2, 'gba', 'Nintendo Game Boy Advance · SP', 45000, { kind: 'console', completeness: 'sin_caja' }),
   listing(4, 2, 'ps5', 'Elden Ring', 25000), listing(5, 2, 'ps2', 'God of War', 18000), listing(6, 2, 'switch', 'Metroid Dread', null), listing(7, 2, 'n64', 'Mario Kart 64', 28000), listing(8, 2, 'ps5', 'Gran Turismo 7', 22000)]
 const money = { deposit: 0, forfeit: 0, cash_out: 0, cash_in: 0, sale_rate: 0, sale: 0, swap_rate: 0, swap: 0, pay: 0, payout: 0, status: 'preview' as const }
-const trade: Trade = { money, all_paid: false, my_delivery: 'vendedor', their_delivery: 'vendedor', release_at: null, shipments: [], my_address: '', their_address: '', dispute: null, test_payments: true, id: 1, status: 'pending', listing_id: 9, my_turn: true, i_done: false, they_done: false, i_rated: false, other: person(2, 'Nico'), messages: [],
+const trade: Trade = { values: [], freight: { request: null, cap: 0, left: 0, can: false }, money, all_paid: false, my_delivery: 'vendedor', their_delivery: 'vendedor', release_at: null, shipments: [], my_address: '', their_address: '', dispute: null, test_payments: true, id: 1, status: 'pending', listing_id: 9, my_turn: true, i_done: false, they_done: false, i_rated: false, other: person(2, 'Nico'), messages: [],
   proposals: [{ id: 1, author_id: 2, cash: 0, cash_from: null, message: '¿Te tinca este cambio?', created_at: now, items: [listing(9, 1, 'switch', 'The Legend of Zelda: Tears of the Kingdom', null), items[0]] }] }
 const accepted: Trade = { ...trade, id: 2, status: 'accepted', my_turn: false, all_paid: true, money: { ...money, status: 'held' } }
 function answer(path: string): unknown {
-  if (path === '/api/me') return { user: { ...person(1, 'Tú'), email: '', phone: '', admin: 0, state: 'activo' }, unread: 1, alerts: 1, latest: null }
+  if (path === '/api/me') return { user: { ...person(1, 'Tú'), email: '', phone: '', admin: 0, state: 'activo', premium_until: 0 }, unread: 1, alerts: 1, latest: null }
   if (path.startsWith('/api/notifications')) return []
   if (path === '/api/look') return { fondos: {}, level: null, title1: '', title2: '' }
   if (path === '/api/platforms') return platforms

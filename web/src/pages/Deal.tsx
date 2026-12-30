@@ -81,6 +81,27 @@ export function Deal({ t, me, act, busy }: { t: Trade; me: number; act: Act; bus
       </Step>
     </ol>
     <Link className="btn ghost" to={`/ayuda?tema=envios&trato=${t.id}`}>Tengo un problema con este trato</Link>
+    <Freight t={t} act={act} busy={busy} />
     {!t.dispute && !t.i_done && !t.they_done && !t.shipments.some(s => s.method !== 'persona') && <button className="link" disabled={busy} onClick={async () => { if (await ask('¿Cancelar el trato? Si hay un pago retenido, se devolverá cuando Gms4All lo apruebe.', 'Cancelar trato')) act('close') }}>Cancelar trato</button>}
   </section>
+}
+
+/** Envío gratis de Premium: se devuelve lo pagado al courier, con boleta, cuando el paquete ya llegó. */
+export function Freight({ t, act, busy }: { t: Trade; act: (a: string, b?: object) => unknown; busy: boolean }) {
+  const [amount, setAmount] = useState(''), [file, setFile] = useState<File | null>(null), [error, setError] = useState(''), [sending, setSending] = useState(false)
+  const f = t.freight
+  if (f.request) return <p className="note">{f.request.status === 'pagado' ? `Aprobamos tu reembolso de envío: ${clp(f.request.amount)}.` : f.request.status === 'rechazado' ? 'No aprobamos tu reembolso de envío.' : `Tu reembolso de envío de ${clp(f.request.amount)} está en revisión.`}</p>
+  if (!f.can) return null
+  const send = async (e: FormEvent) => {
+    e.preventDefault(); setSending(true); setError('')
+    try { const { name } = await api('/uploads', 'POST', await shrink(file!)); await act('freight', { amount: Number(amount), receipt: name }) } catch (err) { setError((err as Error).message) }
+    setSending(false)
+  }
+  return <details><summary>Envío gratis Premium</summary><form className="form" onSubmit={send}>
+    <p className="muted small">Te devolvemos hasta {clp(f.cap)}. Te quedan {f.left} este mes.</p>
+    <label>¿Cuánto pagaste por el envío?<input inputMode="numeric" required value={amount} onChange={e => setAmount(e.target.value.replace(/\D/g, ''))} /></label>
+    <label>Foto de la boleta<input type="file" accept="image/*" required onChange={e => setFile(e.target.files?.[0] ?? null)} /></label>
+    {error && <p className="error" role="alert">{error}</p>}
+    <button className="btn" disabled={busy || sending || !file || !amount}>Pedir reembolso</button>
+  </form></details>
 }
