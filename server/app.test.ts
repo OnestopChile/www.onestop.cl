@@ -5,8 +5,9 @@ import { join } from 'node:path'
 import { test } from 'node:test'
 import { createApp } from './app.ts'
 import { openDb } from './db.ts'
+import { diskPhotos } from './photos.ts'
 
-const dir = mkdtempSync(join(tmpdir(), 'permuta-'))
+const dir = mkdtempSync(join(tmpdir(), 'gms4all-'))
 const file = join(dir, 'c.tsv')
 writeFileSync(file, [
   'ps4:gtav\tps4\tGrand Theft Auto V\t2013\t900', 'ps2:gtavc\tps2\tGrand Theft Auto: Vice City\t2002\t800',
@@ -17,7 +18,7 @@ writeFileSync(file, [
 type Client = (method: string, path: string, body?: unknown) => Promise<{ status: number; data: any }>
 async function setup(...names: string[]) {
   const db = openDb(':memory:', file)
-  const app = createApp(db, { uploads: join(dir, 'f'), secureCookies: false })
+  const app = createApp(db, { photos: diskPhotos(join(dir, 'f')), secureCookies: false })
   const client = (): Client => {
     let cookie = ''
     return async (method, path, body) => {
@@ -153,4 +154,33 @@ test('privacidad y permisos', async () => {
   assert.equal(cross.status, 403)
   await ana('POST', `/api/listings/${l}/status`, { status: 'paused' })
   assert.equal((await beto('GET', '/api/listings')).data.length, 0)
+})
+
+test('app instalada: token en vez de cookie, CORS solo para la app', async () => {
+  const { app } = await setup('ana')
+  const call = (path: string, headers: Record<string, string>, method = 'GET', body?: object) =>
+    app.request(`http://x${path}`, { method, headers: { host: 'x', 'content-type': 'application/json', ...headers }, body: body && JSON.stringify(body) })
+  const origin = 'https://localhost'
+  const r = await call('/api/login', { origin, 'x-app': '1' }, 'POST', { email: 'ana@x.cl', password: 'secreta123' })
+  assert.equal(r.headers.get('set-cookie'), null)
+  assert.equal(r.headers.get('access-control-allow-origin'), origin)
+  const { token } = await r.json() as any
+  const me = async () => ((await (await call('/api/me', { origin, authorization: `Bearer ${token}` })).json()) as any).user
+  assert.equal((await me()).name, 'ana')
+  await call('/api/logout', { origin, authorization: `Bearer ${token}` }, 'POST', {})
+  assert.equal(await me(), null)
+  assert.equal((await call('/api/me', { origin: 'https://malo.cl' })).headers.get('access-control-allow-origin'), null)
+  // En la web el token nunca queda al alcance de JavaScript.
+  assert.equal(((await (await call('/api/login', {}, 'POST', { email: 'ana@x.cl', password: 'secreta123' })).json()) as any).token, undefined)
+})
+
+test('fotos: solo imágenes reales', async () => {
+  const { app } = await setup('ana')
+  const { token } = await (await app.request('http://x/api/login', { method: 'POST', headers: { 'x-app': '1' }, body: JSON.stringify({ email: 'ana@x.cl', password: 'secreta123' }) })).json() as any
+  const up = (body: Uint8Array<ArrayBuffer>) => app.request('http://x/api/uploads', { method: 'POST', headers: { authorization: `Bearer ${token}`, 'content-length': String(body.length) }, body })
+  const jpg = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3])
+  assert.equal((await up(new Uint8Array([60, 115, 118, 103]))).status, 400)
+  const { name } = await (await up(jpg)).json() as any
+  assert.match(name, /\.jpg$/)
+  assert.deepEqual(new Uint8Array(await (await app.request(`http://x/fotos/${name}`)).arrayBuffer()), jpg)
 })

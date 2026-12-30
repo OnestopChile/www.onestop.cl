@@ -4,12 +4,13 @@ import { serve } from '@hono/node-server'
 import { serveStatic } from '@hono/node-server/serve-static'
 import { createApp } from './app.ts'
 import { openDb } from './db.ts'
+import { diskPhotos } from './photos.ts'
 
 const dir = process.env.DATA_DIR ?? 'var'
 const prod = process.env.NODE_ENV === 'production'
-const db = openDb(`${dir}/permuta.db`, 'data/catalog.tsv.gz')
+const db = openDb(`${dir}/gms4all.db`, 'data/catalog.tsv.gz')
 const app = createApp(db, {
-  uploads: `${dir}/fotos`,
+  photos: diskPhotos(`${dir}/fotos`),
   secureCookies: prod && process.env.INSECURE_COOKIES !== '1',
   // Detrás de un proxy propio, TRUST_PROXY=1 usa la última IP de X-Forwarded-For.
   clientIp: c => (process.env.TRUST_PROXY === '1' && c.req.header('x-forwarded-for')?.split(',').at(-1)?.trim()) || getConnInfo(c).remote.address || '?',
@@ -20,4 +21,4 @@ if (existsSync('dist/index.html')) {
   app.get('*', c => c.html(html, 200, { 'Cache-Control': 'no-cache' }))
 }
 const port = Number(process.env.PORT ?? 3000)
-serve({ fetch: app.fetch, port }, () => console.log(`Permuta en http://localhost:${port}`))
+serve({ fetch: app.fetch, port }, () => console.log(`Gms4All en http://localhost:${port}`))

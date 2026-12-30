@@ -1,7 +1,8 @@
-# Permuta
+# Gms4All
 
-App web (instalable en el teléfono) para intercambiar juegos físicos y consolas. "Permuta" es un nombre provisorio: está en
-`web/index.html`, `web/public/manifest.webmanifest` y `web/src/main.tsx`.
+App para Android y iPhone (y también web) para intercambiar juegos físicos y consolas. El nombre es provisorio: está en
+`web/index.html`, `web/public/manifest.webmanifest`, `web/src/main.tsx`, `capacitor.config.ts`, `android/app/src/*/res/values/strings.xml`
+e `ios/App/App/Info.plist`.
 
 ## Cómo funciona
 
@@ -24,15 +25,30 @@ npm test
 npm run typecheck
 ```
 
+- `android/`, `ios/`: proyectos nativos (Capacitor). Muestran la misma interfaz de `web/`.
 - `server/`: API (Hono) y SQLite incluido en Node. `trades.ts` tiene las reglas de negociación.
 - `web/`: interfaz (React y Vite).
 - `data/catalog.tsv.gz`: catálogo de juegos. `server/platforms.ts`: consolas y modelos.
 
-## Producción
+## App instalable
+
+| Versión | Comando | Qué es |
+| --- | --- | --- |
+| Demo Android | `npm run android:demo` | APK que funciona sin servidor, con datos de ejemplo que se reinician al cerrarla |
+| Android real | `VITE_API_URL=https://tu-servidor npm run android:release` | Archivo AAB para Google Play |
+| iPhone | `VITE_API_URL=https://tu-servidor npm run build:app && npx cap open ios` | Se compila en Xcode, en un Mac |
+
+- Android necesita Java 21 y el SDK de Android 36 (`ANDROID_HOME` o `android/local.properties`).
+- Para publicar en Google Play crea una llave y `android/keystore.properties` con `storeFile`, `storePassword`, `keyAlias` y `keyPassword`.
+  No se suben al repositorio. Guarda un respaldo.
+- El identificador `cl.onestop.gms4all` no se puede cambiar una vez publicada la app.
+- Sube `versionCode` en `android/app/build.gradle` en cada publicación.
+
+## Servidor
 
 ```sh
-docker build -t permuta .
-docker run -p 3000:3000 -v permuta:/datos permuta
+docker build -t gms4all .
+docker run -p 3000:3000 -v gms4all:/datos gms4all
 ```
 
 Debe quedar detrás de HTTPS (la cookie de sesión lo exige). Base de datos y fotos viven en `/datos`: respáldalo.

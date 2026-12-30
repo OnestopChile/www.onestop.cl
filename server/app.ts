@@ -1,24 +1,24 @@
-import { randomBytes } from 'node:crypto'
-import { mkdirSync } from 'node:fs'
-import { readFile, writeFile } from 'node:fs/promises'
-import { join } from 'node:path'
 import { Hono, type Context } from 'hono'
+import { cors } from 'hono/cors'
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie'
 import { SESSION_MS, checkPassword, createSession, endSession, hashPassword, limiter, sessionUser } from './auth.ts'
-import type { Db } from './db.ts'
+import type { Db } from './store.ts'
 import { ApiError, bad, oneOf, text } from './errors.ts'
 import { createListing, findListings, getListing, searchGames, setListingStatus, updateListing } from './listings.ts'
 import { platformById, platforms } from './platforms.ts'
 import * as trades from './trades.ts'
 
 type Env = { Variables: { me: number | null } }
-type Options = { uploads: string; secureCookies: boolean; clientIp?: (c: Context) => string }
+export type Photos = { save(name: string, data: Uint8Array<ArrayBuffer>): Promise<void>; read(name: string): Promise<Uint8Array<ArrayBuffer> | null>; has(name: string): boolean }
+type Options = { photos: Photos; secureCookies: boolean; clientIp?: (c: Context) => string }
 const COOKIE = 'sesion'
+// Orígenes de la app instalada (Android y iPhone). Usan token en vez de cookie.
+const APP_ORIGINS = ['https://localhost', 'capacitor://localhost']
 const MAX_PHOTO = 4 * 1024 * 1024
+const tokenOf = (c: Context) => c.req.header('authorization')?.replace(/^Bearer /, '') ?? getCookie(c, COOKIE)
 const int = (v: string | undefined, dflt: number, max: number) => Math.min(Math.max(Math.trunc(Number(v)) || dflt, 0), max)
 
 export function createApp(db: Db, opt: Options) {
-  mkdirSync(opt.uploads, { recursive: true })
   const app = new Hono<Env>()
   const ip = opt.clientIp ?? (() => 'local')
   const loginLimit = limiter(10, 15 * 60e3), signupLimit = limiter(10, 60 * 60e3), uploadLimit = limiter(80, 60 * 60e3)
@@ -36,13 +36,14 @@ export function createApp(db: Db, opt: Options) {
     c.header('Referrer-Policy', 'same-origin')
     c.header('Content-Security-Policy', "default-src 'self'; img-src 'self' blob: data:; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
   })
+  app.use('/api/*', cors({ origin: APP_ORIGINS, allowHeaders: ['Content-Type', 'Authorization', 'X-App'], maxAge: 86400 }))
   app.use('/api/*', async (c, next) => {
     if (c.req.method !== 'GET') {
       // CSRF: además de SameSite=Lax, el origen debe ser el mismo sitio.
       const origin = c.req.header('origin')
-      if (origin && URL.parse(origin)?.host !== c.req.header('host')) throw new ApiError(403, 'Origen no permitido')
+      if (origin && !APP_ORIGINS.includes(origin) && URL.parse(origin)?.host !== c.req.header('host')) throw new ApiError(403, 'Origen no permitido')
     }
-    c.set('me', sessionUser(db, getCookie(c, COOKIE)))
+    c.set('me', sessionUser(db, tokenOf(c)))
     if (c.req.method !== 'GET' && !writeLimit(String(c.get('me') ?? ip(c)))) throw new ApiError(429, 'Vas muy rápido. Espera un momento.')
     c.header('Cache-Control', 'no-store')
     await next()
@@ -55,8 +56,12 @@ export function createApp(db: Db, opt: Options) {
     return b as Record<string, unknown>
   }
   const id = (c: Context) => { const n = Number(c.req.param('id')); if (!Number.isSafeInteger(n) || n < 1) throw new ApiError(404, 'No encontrado'); return n }
-  const start = (c: Context, user: number) => setCookie(c, COOKIE, createSession(db, user), {
-    httpOnly: true, sameSite: 'Lax', path: '/', secure: opt.secureCookies, maxAge: SESSION_MS / 1000 })
+  const start = (c: Context, user: number) => {
+    const token = createSession(db, user)
+    if (c.req.header('x-app')) return c.json({ ok: true, token })
+    setCookie(c, COOKIE, token, { httpOnly: true, sameSite: 'Lax', path: '/', secure: opt.secureCookies, maxAge: SESSION_MS / 1000 })
+    return c.json({ ok: true })
+  }
 
   const profile = (uid: number) => {
     const u = db.get('SELECT id, name, region, comuna, bio, created_at FROM users WHERE id = ?', uid)
@@ -84,8 +89,7 @@ export function createApp(db: Db, opt: Options) {
     if (!signupLimit(ip(c))) throw new ApiError(429, 'Demasiadas cuentas nuevas desde tu conexión. Intenta más tarde.')
     const hash = await hashPassword(b.password)
     if (db.get('SELECT 1 FROM users WHERE email = ?', email)) throw new ApiError(409, 'Ya existe una cuenta con ese correo')
-    start(c, db.insert('INSERT INTO users (email, password, name, region, comuna, created_at) VALUES (?,?,?,?,?,?)', email, hash, name, region, comuna, Date.now()))
-    return c.json({ ok: true })
+    return start(c, db.insert('INSERT INTO users (email, password, name, region, comuna, created_at) VALUES (?,?,?,?,?,?)', email, hash, name, region, comuna, Date.now()))
   })
   app.post('/api/login', async c => {
     const b = await body(c)
@@ -93,10 +97,9 @@ export function createApp(db: Db, opt: Options) {
     if (!loginLimit(`${ip(c)} ${email}`)) throw new ApiError(429, 'Demasiados intentos. Espera 15 minutos.')
     const u = db.get('SELECT id, password FROM users WHERE email = ?', email)
     if (!await checkPassword(String(b.password ?? '').slice(0, 200), u?.password)) throw new ApiError(401, 'Correo o contraseña incorrectos')
-    start(c, u!.id)
-    return c.json({ ok: true })
+    return start(c, u!.id)
   })
-  app.post('/api/logout', c => { endSession(db, getCookie(c, COOKIE)); deleteCookie(c, COOKIE, { path: '/' }); return c.json({ ok: true }) })
+  app.post('/api/logout', c => { endSession(db, tokenOf(c)); deleteCookie(c, COOKIE, { path: '/' }); return c.json({ ok: true }) })
   app.patch('/api/me', async c => {
     const me = auth(c), b = await body(c)
     db.run('UPDATE users SET name = ?, region = ?, comuna = ?, bio = ? WHERE id = ?',
@@ -140,8 +143,8 @@ export function createApp(db: Db, opt: Options) {
     const open = me && db.get(`SELECT id FROM trades WHERE listing_id = ? AND proposer_id = ? AND status = 'pending'`, l.id, me)
     return c.json({ ...l, owner: profile(l.user_id), open_trade: open ? open.id : null })
   })
-  app.post('/api/listings', async c => c.json({ id: createListing(db, auth(c), await body(c), opt.uploads) }))
-  app.put('/api/listings/:id', async c => { updateListing(db, auth(c), id(c), await body(c), opt.uploads); return c.json({ id: id(c) }) })
+  app.post('/api/listings', async c => c.json({ id: createListing(db, auth(c), await body(c), opt.photos.has) }))
+  app.put('/api/listings/:id', async c => { updateListing(db, auth(c), id(c), await body(c), opt.photos.has); return c.json({ id: id(c) }) })
   app.post('/api/listings/:id/status', async c => {
     const me = auth(c)
     setListingStatus(db, me, id(c), oneOf(await body(c), 'status', 'estado', ['active', 'paused', 'removed']))
@@ -152,19 +155,19 @@ export function createApp(db: Db, opt: Options) {
     if (!uploadLimit(String(me))) throw new ApiError(429, 'Subiste muchas fotos. Intenta más tarde.')
     const len = Number(c.req.header('content-length'))
     if (!len || len > MAX_PHOTO) throw new ApiError(413, 'La foto es muy pesada')
-    const buf = Buffer.from(await c.req.arrayBuffer())
-    const ext = buf.subarray(0, 3).toString('hex') === 'ffd8ff' ? 'jpg' : buf.subarray(0, 4).toString('hex') === '89504e47' ? 'png'
-      : buf.subarray(0, 4).toString() === 'RIFF' && buf.subarray(8, 12).toString() === 'WEBP' ? 'webp' : null
-    if (!ext || buf.length > MAX_PHOTO) throw bad('Sube una foto JPG, PNG o WebP')
-    const name = `${randomBytes(16).toString('hex')}.${ext}`
-    await writeFile(join(opt.uploads, name), buf)
+    const b = new Uint8Array(await c.req.arrayBuffer())
+    const starts = (sig: string, at = 0) => [...sig].every((ch, i) => b[at + i] === ch.charCodeAt(0))
+    const ext = starts('\xff\xd8\xff') ? 'jpg' : starts('\x89PNG') ? 'png' : starts('RIFF') && starts('WEBP', 8) ? 'webp' : null
+    if (!ext || b.length > MAX_PHOTO) throw bad('Sube una foto JPG, PNG o WebP')
+    const name = `${Array.from(crypto.getRandomValues(new Uint8Array(16)), x => x.toString(16).padStart(2, '0')).join('')}.${ext}`
+    await opt.photos.save(name, b)
     return c.json({ name })
   })
   app.get('/fotos/:name', async c => {
     const m = /^[a-f0-9]{32}\.(jpg|png|webp)$/.exec(c.req.param('name'))
-    const buf = m && await readFile(join(opt.uploads, m[0])).catch(() => null)
+    const buf = m && await opt.photos.read(m[0])
     if (!buf) return c.text('No encontrada', 404)
-    return c.body(new Uint8Array(buf), 200, { 'Content-Type': m[1] === 'jpg' ? 'image/jpeg' : `image/${m[1]}`, 'Cache-Control': 'public, max-age=31536000, immutable' })
+    return c.body(buf, 200, { 'Content-Type': m[1] === 'jpg' ? 'image/jpeg' : `image/${m[1]}`, 'Cache-Control': 'public, max-age=31536000, immutable' })
   })
 
   // ----- Tratos -----

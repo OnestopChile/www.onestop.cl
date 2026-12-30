@@ -1,6 +1,6 @@
 // Negociación: un trato es una serie de propuestas. La última es la vigente y
 // le toca responder a quien NO la escribió: aceptar, rechazar o contraofertar.
-import type { Db } from './db.ts'
+import type { Db } from './store.ts'
 import { ApiError, amount, bad, idList, text } from './errors.ts'
 import { shape } from './listings.ts'
 

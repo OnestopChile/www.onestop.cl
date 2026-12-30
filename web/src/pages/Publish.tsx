@@ -1,7 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { GameList, PlatformList } from '../Picker.tsx'
-import { COMPLETE, CONDITION, api, useSession, type Listing } from '../lib.ts'
+import { net, COMPLETE, CONDITION, api, useSession, type Listing } from '../lib.ts'
 import { Choice, Empty, Err, Icon, Loading } from '../ui.tsx'
 
 /** Reduce la foto y de paso elimina sus metadatos (ubicación incluida). */
@@ -57,7 +57,7 @@ export function Publish() {
       <Choice label="Estado" value={d.condition} options={Object.entries(CONDITION)} onChange={condition => up({ condition })} />
       <Choice label="Qué incluye" value={d.completeness} options={Object.entries(COMPLETE[d.kind])} onChange={completeness => up({ completeness })} />
       <fieldset><legend>Fotos</legend><div className="photos">
-        {d.photos.map((n, i) => <div key={n} className="photo"><img src={`/fotos/${n}`} alt={`Foto ${i + 1}`} /><button type="button" aria-label={`Quitar foto ${i + 1}`} onClick={() => up({ photos: d.photos.filter(x => x !== n) })}><Icon n="x" s={16} /></button></div>)}
+        {d.photos.map((n, i) => <div key={n} className="photo"><img src={net.photo(n)} alt={`Foto ${i + 1}`} /><button type="button" aria-label={`Quitar foto ${i + 1}`} onClick={() => up({ photos: d.photos.filter(x => x !== n) })}><Icon n="x" s={16} /></button></div>)}
         {d.photos.length < 6 && <label className="photo add"><Icon n="camera" s={28} /><span>{uploading ? 'Subiendo…' : 'Agregar'}</span><input type="file" accept="image/*" multiple disabled={!!uploading} onChange={e => { addPhotos(e.target.files); e.target.value = '' }} /></label>}
       </div><small className="muted">Hasta 6. Muestra la carátula y el disco o cartucho.</small></fieldset>
       <label>Descripción<textarea rows={3} maxLength={1500} value={d.description} onChange={e => up({ description: e.target.value })} placeholder="Rayones, edición, región, accesorios…" /></label>

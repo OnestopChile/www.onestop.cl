@@ -1,6 +1,6 @@
 import { createHash, randomBytes, scrypt, timingSafeEqual } from 'node:crypto'
 import { promisify } from 'node:util'
-import type { Db } from './db.ts'
+import type { Db } from './store.ts'
 
 const kdf = promisify(scrypt) as (p: string, s: Buffer, n: number) => Promise<Buffer>
 export async function hashPassword(password: string) {

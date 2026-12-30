@@ -1,5 +1,5 @@
 {
-  "name": "permuta",
+  "name": "gms4all",
   "private": true,
   "version": "0.1.0",
   "type": "module",
@@ -13,9 +13,17 @@
     "test": "node --test server/*.test.ts",
     "typecheck": "tsc --noEmit",
     "catalog": "node scripts/build-catalog.ts",
-    "seed:demo": "node scripts/seed-demo.ts"
+    "seed:demo": "node scripts/seed-demo.ts",
+    "build:app": "vite build --mode app && cap sync",
+    "build:demo": "vite build --mode demo && node scripts/build-demo-db.ts && cap sync",
+    "android:demo": "npm run build:demo && cd android && ./gradlew assembleDemoDebug",
+    "android:release": "npm run build:app && cd android && ./gradlew bundleProdRelease"
   },
   "dependencies": {
+    "@capacitor/android": "^9.2.1",
+    "@capacitor/app": "^9.0.3",
+    "@capacitor/core": "^9.2.1",
+    "@capacitor/ios": "^9.2.1",
     "@fontsource-variable/archivo": "^6.0.1",
     "@hono/node-server": "^2.2.0",
     "hono": "^5.0.6",
@@ -24,6 +32,8 @@
     "react-router-dom": "^7.18.8"
   },
   "devDependencies": {
+    "@capacitor/cli": "^8.7.2",
+    "@sqlite.org/sqlite-wasm": "^3.55.0-build1",
     "@types/node": "^26.6.12",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",

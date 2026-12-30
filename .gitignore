@@ -4,3 +4,4 @@ var/
 .cache/
 *.log
 .env
+dist-app/

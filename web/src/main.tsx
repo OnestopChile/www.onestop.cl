@@ -2,8 +2,9 @@ import '@fontsource-variable/archivo/wdth.css'
 import './style.css'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { createRoot } from 'react-dom/client'
-import { BrowserRouter, Link, NavLink, Navigate, Outlet, Route, Routes, useLocation } from 'react-router-dom'
-import { SessionCtx, api, useSession, type Me, type Platform } from './lib.ts'
+import { BrowserRouter, Link, NavLink, Navigate, Outlet, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
+import { App as NativeApp } from '@capacitor/app'
+import { IS_APP, IS_DEMO, SessionCtx, api, setToken, useSession, type Me, type Platform } from './lib.ts'
 import { Empty, Icon, Loading } from './ui.tsx'
 import { Catalog } from './pages/Catalog.tsx'
 import { Explore } from './pages/Explore.tsx'
@@ -55,10 +56,12 @@ function Private() {
   return me ? <Outlet /> : <Navigate to={`/entrar?volver=${encodeURIComponent(loc.pathname + loc.search)}`} replace />
 }
 function Shell() {
-  const { unread } = useSession(), { pathname } = useLocation()
+  const { unread, me, refresh } = useSession(), nav = useNavigate(), { pathname } = useLocation()
   useEffect(() => { window.scrollTo(0, 0) }, [pathname])
   return <>
-    <header className="top"><Link to="/" className="brand"><Icon n="swap" s={24} />Permuta</Link>
+    {IS_DEMO && <div className="demo"><span>Demo con datos de ejemplo</span><label>Eres <select aria-label="Cambiar de persona" value={me?.id ?? ''} onChange={async e => { setToken(e.target.value); await refresh(); nav('/tratos') }}>
+      {!me && <option value="">nadie</option>}{me && me.id > 3 && <option value={me.id}>{me.name}</option>}<option value="1">Cata</option><option value="2">Nico</option><option value="3">Javi</option></select></label></div>}
+    <header className="top"><Link to="/" className="brand"><Icon n="swap" s={24} />Gms4All</Link>
       <nav aria-label="Principal">
         <NavLink to="/" end><Icon n="search" /><span>Explorar</span></NavLink>
         <NavLink to="/catalogo"><Icon n="shelf" /><span>Catálogo</span></NavLink>
@@ -69,4 +72,14 @@ function Shell() {
     <main><Outlet /></main>
   </>
 }
-createRoot(document.getElementById('root')!).render(<App />)
+async function start() {
+  // Botón "atrás" de Android: retrocede y, en la primera pantalla, sale.
+  if (IS_APP) NativeApp.addListener('backButton', ({ canGoBack }) => canGoBack ? history.back() : NativeApp.exitApp())
+  const root = createRoot(document.getElementById('root')!)
+  if (IS_DEMO) {
+    root.render(<Loading />)
+    await (await import('./demo/demo.ts')).startDemo()
+  }
+  root.render(<App />)
+}
+start()

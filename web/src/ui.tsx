@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 import { Link } from 'react-router-dom'
-import { CONDITION, clp, place, useSession, type Listing, type Proposal } from './lib.ts'
+import { net, CONDITION, clp, place, useSession, type Listing, type Proposal } from './lib.ts'
 
 const PATHS = {
   search: 'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14ZM16 16l5 5', shelf: 'M4 4h4v16H4zM10 4h4v16h-4zM16 5l4-1 1.5 15.5-4 .5z', plus: 'M12 4v16M4 12h16',
@@ -17,7 +17,7 @@ export function Cover({ l, size = 'md' }: { l: Pick<Listing, 'platform' | 'title
   const title = l.kind === 'console' ? l.title.split(' · ')[1] ?? p.name : l.title
   return <div className={`cover ${size}`} style={{ '--pc': p.color } as React.CSSProperties}>
     <div className="band"><span>{p.short}</span></div>
-    {l.photos[0] ? <img src={`/fotos/${l.photos[0]}`} alt="" loading="lazy" />
+    {l.photos[0] ? <img src={net.photo(l.photos[0])} alt="" loading="lazy" />
       : <div className="face">{l.kind === 'console' && size !== 'sm' && <Icon n="pad" s={size === 'lg' ? 72 : 44} />}{size !== 'sm' && <b style={{ '--len': Math.min(Math.max(title.length, 10), 60), '--word': Math.max(...title.split(/[\s-]+/).map(w => w.length)) } as React.CSSProperties}>{title}</b>}{size === 'sm' && <Icon n={l.kind === 'console' ? 'pad' : 'shelf'} s={20} />}</div>}
   </div>
 }

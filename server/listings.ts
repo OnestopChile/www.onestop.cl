@@ -1,10 +1,9 @@
-import { existsSync } from 'node:fs'
-import { join } from 'node:path'
-import type { Db } from './db.ts'
+import type { Db } from './store.ts'
 import { ApiError, amount, bad, oneOf, text } from './errors.ts'
 import { platformById } from './platforms.ts'
 import { ftsQuery, normalize, searchable } from './text.ts'
 
+type HasPhoto = (name: string) => boolean
 export const CONDITIONS = ['nuevo', 'como_nuevo', 'bueno', 'con_detalles', 'para_reparar'] as const
 export const COMPLETENESS = {
   game: ['sellado', 'completo', 'sin_manual', 'solo_juego'],
@@ -64,7 +63,7 @@ export function getListing(db: Db, me: number | null, id: number) {
   return shape(r)
 }
 
-function parse(db: Db, b: Record<string, unknown>, uploads: string) {
+function parse(db: Db, b: Record<string, unknown>, hasPhoto: HasPhoto) {
   const kind = oneOf(b, 'kind', 'qué publicas', ['game', 'console'])
   const platform = platformById.get(String(b.platform))
   if (!platform) throw bad('Elige una consola del catálogo')
@@ -83,7 +82,7 @@ function parse(db: Db, b: Record<string, unknown>, uploads: string) {
   if (!trade && !money) throw bad('Indica si aceptas cambios, dinero o ambos')
   const photos = b.photos ?? []
   if (!Array.isArray(photos) || photos.length > 6 ||
-    !photos.every(p => typeof p === 'string' && /^[a-f0-9]{32}\.(jpg|png|webp)$/.test(p) && existsSync(join(uploads, p)))) throw bad('Fotos inválidas (máximo 6)')
+    !photos.every(p => typeof p === 'string' && /^[a-f0-9]{32}\.(jpg|png|webp)$/.test(p) && hasPhoto(p))) throw bad('Fotos inválidas (máximo 6)')
   return {
     kind, platform: platform.id, game_id: gameId, title, norm: `${searchable(title)} ${normalize(platform.name)} ${normalize(platform.short)}`,
     condition: oneOf(b, 'condition', 'estado', CONDITIONS),
@@ -93,8 +92,8 @@ function parse(db: Db, b: Record<string, unknown>, uploads: string) {
     price: money && b.price != null ? amount(b.price, 'Precio') || null : null, photos: JSON.stringify(photos),
   }
 }
-export function createListing(db: Db, me: number, b: Record<string, unknown>, uploads: string) {
-  const v = parse(db, b, uploads), now = Date.now(), keys = Object.keys(v)
+export function createListing(db: Db, me: number, b: Record<string, unknown>, hasPhoto: HasPhoto) {
+  const v = parse(db, b, hasPhoto), now = Date.now(), keys = Object.keys(v)
   return db.insert(`INSERT INTO listings (user_id, created_at, updated_at, ${keys}) VALUES (?,?,?,${keys.map(() => '?')})`, me, now, now, ...Object.values(v))
 }
 function mine(db: Db, me: number, id: number) {
@@ -104,9 +103,9 @@ function mine(db: Db, me: number, id: number) {
   if (l.status === 'reserved') throw new ApiError(409, 'Está reservada en un trato aceptado. Cancela el trato para modificarla.')
   if (l.status === 'traded') throw new ApiError(409, 'Esta publicación ya se intercambió')
 }
-export function updateListing(db: Db, me: number, id: number, b: Record<string, unknown>, uploads: string) {
+export function updateListing(db: Db, me: number, id: number, b: Record<string, unknown>, hasPhoto: HasPhoto) {
   mine(db, me, id)
-  const v = parse(db, b, uploads)
+  const v = parse(db, b, hasPhoto)
   db.run(`UPDATE listings SET updated_at = ?, ${Object.keys(v).map(k => `${k} = ?`)} WHERE id = ?`, Date.now(), ...Object.values(v), id)
 }
 export function setListingStatus(db: Db, me: number, id: number, status: 'active' | 'paused' | 'removed') {

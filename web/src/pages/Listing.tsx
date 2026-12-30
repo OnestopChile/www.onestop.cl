@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
-import { COMPLETE, CONDITION, ago, api, deals, place, useApi, useSession, type Listing, type Profile } from '../lib.ts'
+import { net, COMPLETE, CONDITION, ago, api, deals, place, useApi, useSession, type Listing, type Profile } from '../lib.ts'
 import { Cover, Empty, Err, Loading, Stars, Terms } from '../ui.tsx'
 import { Wishes } from './Profile.tsx'
 
@@ -16,8 +16,8 @@ export function ListingPage() {
   }
   return <article className="listing">
     <div className="gallery">
-      {l.photos.length ? <img className="big" src={`/fotos/${l.photos[Math.min(photo, l.photos.length - 1)]}`} alt={`${l.title}, foto ${photo + 1}`} /> : <Cover l={l} size="lg" />}
-      {l.photos.length > 1 && <div className="thumbs">{l.photos.map((n, i) => <button key={n} className={i === photo ? 'on' : ''} aria-label={`Ver foto ${i + 1}`} onClick={() => setPhoto(i)}><img src={`/fotos/${n}`} alt="" /></button>)}</div>}
+      {l.photos.length ? <img className="big" src={net.photo(l.photos[Math.min(photo, l.photos.length - 1)])} alt={`${l.title}, foto ${photo + 1}`} /> : <Cover l={l} size="lg" />}
+      {l.photos.length > 1 && <div className="thumbs">{l.photos.map((n, i) => <button key={n} className={i === photo ? 'on' : ''} aria-label={`Ver foto ${i + 1}`} onClick={() => setPhoto(i)}><img src={net.photo(n)} alt="" /></button>)}</div>}
     </div>
     <div className="info">
       <Link className="plat" style={{ '--pc': p.color } as React.CSSProperties} to={`/?platform=${p.id}`}>{p.name}</Link>

@@ -1,0 +1,46 @@
+// El mismo servidor de la app real, corriendo dentro del teléfono con SQLite en memoria. Al cerrar la app todo vuelve al inicio.
+import sqlite3Init from '@sqlite.org/sqlite-wasm'
+import { createApp } from '../../../server/app.ts'
+import { seedDemo } from '../../../server/demo-data.ts'
+import { attach, type RawDb } from '../../../server/store.ts'
+import { net, setToken } from '../lib.ts'
+
+async function openMemory(): Promise<RawDb> {
+  const [sqlite3, bytes] = await Promise.all([sqlite3Init(), (async () => {
+    const r = await fetch('/catalogo.bin')
+    return new Uint8Array(await new Response(r.body!.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer())
+  })()])
+  const { capi, wasm } = sqlite3
+  const db = new sqlite3.oo1.DB(':memory:')
+  const p = wasm.allocFromTypedArray(bytes)
+  db.checkRc(capi.sqlite3_deserialize(db.pointer!, 'main', p, bytes.byteLength, bytes.byteLength,
+    capi.SQLITE_DESERIALIZE_FREEONCLOSE | capi.SQLITE_DESERIALIZE_RESIZEABLE))
+  const args = (a: any[]) => !a.length ? undefined : typeof a[0] === 'object' && a[0] ? Object.fromEntries(Object.entries(a[0]).map(([k, v]) => [`:${k}`, v])) : a
+  const rows = (sql: string, a: any[]) => db.exec({ sql, bind: args(a) as any, rowMode: 'object', returnValue: 'resultRows' }) as unknown[]
+  return {
+    exec: sql => db.exec(sql),
+    prepare: sql => ({
+      get: (...a) => rows(sql, a)[0], all: (...a) => rows(sql, a),
+      run: (...a) => { db.exec({ sql, bind: args(a) as any }); return { lastInsertRowid: capi.sqlite3_last_insert_rowid(db.pointer!) } },
+    }),
+  }
+}
+
+export async function startDemo() {
+  const db = attach(await openMemory())
+  db.tx(() => seedDemo(db, 'demo'))
+  const photos = new Map<string, string>()
+  const app = createApp(db, {
+    secureCookies: false,
+    photos: { has: n => photos.has(n), read: async () => null, save: async (n, d) => { photos.set(n, URL.createObjectURL(new Blob([d]))) } },
+  })
+  setToken('1')
+  net.photo = name => photos.get(name) ?? ''
+  net.fetch = async (path, init) => {
+    const headers = new Headers(init.headers)
+    if (init.body instanceof Blob) headers.set('content-length', String(init.body.size))
+    // Un Request real descarta content-length: Hono solo necesita estos campos.
+    const req = new Request(`http://demo${path}`, init)
+    return app.fetch(new Proxy(req, { get: (t, k) => { if (k === 'headers') return headers; const v = Reflect.get(t, k, t); return typeof v === 'function' ? v.bind(t) : v } }))
+  }
+}

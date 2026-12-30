@@ -24,14 +24,29 @@ export class HttpError extends Error {
   status: number; data: any
   constructor(status: number, data: any) { super(data?.error ?? 'No pudimos conectar. Revisa tu internet e intenta de nuevo.'); this.status = status; this.data = data }
 }
+/** Vacío en la web (mismo sitio); en la app instalada, la dirección del servidor. */
+export const API_URL: string = import.meta.env.VITE_API_URL ?? ''
+export const IS_DEMO = import.meta.env.MODE === 'demo'
+export const IS_APP = IS_DEMO || import.meta.env.MODE === 'app'
+const TOKEN = 'gms4all.token'
+export const setToken = (t: string | null) => t ? localStorage.setItem(TOKEN, t) : localStorage.removeItem(TOKEN)
+/** La demo reemplaza estas dos piezas para funcionar sin servidor. */
+export const net = { fetch: (path: string, init: RequestInit) => fetch(API_URL + path, init), photo: (name: string) => `${API_URL}/fotos/${name}` }
+
 export async function api<T = any>(path: string, method = 'GET', body?: unknown): Promise<T> {
   const raw = body instanceof Blob
-  const r = await fetch(`/api${path}`, {
-    method, headers: method === 'GET' || raw ? {} : { 'Content-Type': 'application/json' },
+  const headers: Record<string, string> = method === 'GET' || raw ? {} : { 'Content-Type': 'application/json' }
+  const token = IS_APP && localStorage.getItem(TOKEN)
+  if (IS_APP) headers['X-App'] = '1'
+  if (token) headers.Authorization = `Bearer ${token}`
+  const r = await net.fetch(`/api${path}`, {
+    method, headers,
     body: method === 'GET' ? undefined : raw ? body : JSON.stringify(body ?? {}),
   }).catch(() => { throw new HttpError(0, null) })
   const data = await r.json().catch(() => null)
   if (!r.ok) throw new HttpError(r.status, data)
+  if (IS_APP && data?.token) setToken(data.token)
+  if (IS_APP && path === '/logout') setToken(null)
   return data
 }
 
