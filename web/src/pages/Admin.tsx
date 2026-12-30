@@ -3,7 +3,7 @@ import { useState, type FormEvent } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { BUNDLED, PLACES, chosen, imageUrl, type Place } from '../look.ts'
 import { ago, api, clp, useApi, useRemoteChange, useSession, type AdminListing, type AdminUser, type Look, type Overview, type Rates } from '../lib.ts'
-import { Empty, Err, Loading, ask } from '../ui.tsx'
+import { Empty, Err, Loading, PackagePhotos, ask } from '../ui.tsx'
 import { TICKET_STATE, topicName } from './Help.tsx'
 import { shrink } from './Publish.tsx'
 
@@ -110,6 +110,7 @@ function Deals({ d, change }: Props) {
     <table><thead><tr><th>Persona</th><th>Pagó</th><th>Comisión</th><th>Garantía</th><th>Recibe</th><th>Estado</th></tr></thead>
       <tbody>{t.parts.map(p => <tr key={p.name}><td>{p.name}</td><td>{clp(p.pay)}</td><td>{clp(p.sale + p.swap)}</td>
         <td>{p.forfeit > 0 ? 'Perdida' : p.forfeit < 0 ? `+${clp(-p.forfeit)}` : clp(p.deposit)}</td><td>{clp(p.payout)}</td><td>{MONEY[p.status]}</td></tr>)}</tbody></table>
+    <PackagePhotos photos={t.photos.map(p => ({ file: p.file, label: `Paquete de ${p.name}` }))} />
     {t.dispute && <p className="small">Problema: {t.dispute}</p>}
     {(t.dispute || t.late) && <div className="actions">
       <button className="btn" onClick={() => resolve(t.id, `¿Dar por completado el trato ${t.id} y liberar el pago?`, 'Liberar', { action: 'liberar' })}>Liberar pago</button>

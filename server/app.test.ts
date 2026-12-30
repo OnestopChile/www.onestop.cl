@@ -12,6 +12,7 @@ import { addBusinessDays } from './kinds.ts'
 import { listTrades } from './trades.ts'
 
 const dir = mkdtempSync(join(tmpdir(), 'gms4all-'))
+const PHOTOS = [`${'a'.repeat(32)}.jpg`, `${'b'.repeat(32)}.jpg`]
 const file = join(dir, 'c.tsv')
 writeFileSync(file, [
   'ps4:gtav\tps4\tGrand Theft Auto V\t2013\t900', 'ps2:gtavc\tps2\tGrand Theft Auto: Vice City\t2002\t800',
@@ -21,8 +22,10 @@ writeFileSync(file, [
 
 type Client = (method: string, path: string, body?: unknown) => Promise<{ status: number; data: any }>
 async function setup(...names: string[]) {
+  const store = diskPhotos(join(dir, 'f'))
+  for (const p of PHOTOS) await store.save(p, new Uint8Array([255, 216, 255]))
   const db = openDb(':memory:', file)
-  const app = createApp(db, { photos: diskPhotos(join(dir, 'f')), secureCookies: false, testPayments: true })
+  const app = createApp(db, { photos: store, secureCookies: false, testPayments: true })
   const client = (): Client => {
     let cookie = ''
     return async (method, path, body) => {
@@ -95,10 +98,11 @@ test('negociación completa: oferta, piden más, aceptan, entregan y califican',
   assert.equal((await ana('POST', `/api/trades/${t}/pay`)).data.money.pay, 5000)
   assert.equal((await ana('POST', `/api/trades/${t}/complete`)).status, 409)
   // Por courier hace falta la dirección del otro
-  assert.equal((await ana('POST', `/api/trades/${t}/ship`, { method: 'chilexpress', tracking: '123456789' })).status, 409)
+  assert.equal((await ana('POST', `/api/trades/${t}/ship`, { method: 'chilexpress', photos: PHOTOS, tracking: '123456789' })).status, 409)
   await beto('POST', `/api/trades/${t}/address`, { address: 'Los Robles 123, Ñuñoa' })
   assert.equal((await ana('POST', `/api/trades/${t}/ship`, { method: 'uber', tracking: 'https://uber.com.malo.cl/x' })).status, 400)
-  assert.equal((await ana('POST', `/api/trades/${t}/ship`, { method: 'chilexpress', tracking: '123456789' })).status, 200)
+  assert.equal((await ana('POST', `/api/trades/${t}/ship`, { method: 'chilexpress', photos: PHOTOS.slice(1), tracking: '123456789' })).status, 400)
+  assert.equal((await ana('POST', `/api/trades/${t}/ship`, { method: 'chilexpress', photos: PHOTOS, tracking: '123456789' })).data.shipments[0].photos.length, 2)
   // Con un envío en curso ya no se cancela solo
   assert.equal((await beto('POST', `/api/trades/${t}/close`)).status, 409)
   assert.equal((await beto('POST', `/api/trades/${t}/ship`, { method: 'persona' })).status, 200)
@@ -318,7 +322,7 @@ test('a los 3 días hábiles de recibido y sin problemas el trato se cierra solo
     await ana('POST', `/api/trades/${id}/accept`, { proposal_id: (await ana('GET', `/api/trades/${id}`)).data.proposals[0].id })
     await beto('POST', `/api/trades/${id}/pay`)
     await beto('POST', `/api/trades/${id}/address`, { address: 'Los Robles 123, Ñuñoa' })
-    await ana('POST', `/api/trades/${id}/ship`, { method, tracking: '123456' })
+    await ana('POST', `/api/trades/${id}/ship`, { method, tracking: '123456', photos: PHOTOS })
     return id as number
   }
   const sent = await deal('starken'), meet = await deal('persona'), broken = await deal('starken')

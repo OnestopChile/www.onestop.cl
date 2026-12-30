@@ -1,8 +1,9 @@
 // Los tres pasos de un trato aceptado: pago retenido, entrega y conformidad.
 import { useState, type FormEvent } from 'react'
 import { Link } from 'react-router-dom'
-import { DELIVERY, RELEASE_DAYS, clp, type Trade } from '../lib.ts'
-import { Icon, MoneySummary, ask } from '../ui.tsx'
+import { DELIVERY, RELEASE_DAYS, api, clp, net, type Trade } from '../lib.ts'
+import { Icon, MoneySummary, PackagePhotos, ask } from '../ui.tsx'
+import { shrink } from './Publish.tsx'
 import { METHODS, type Method } from '../../../server/delivery.ts'
 
 type Act = (path: string, body?: object) => Promise<boolean>
@@ -14,11 +15,18 @@ export function Deal({ t, me, act, busy }: { t: Trade; me: number; act: Act; bus
   const iSend = p.items.some(i => i.user_id === me), theySend = p.items.some(i => i.user_id !== me)
   const mine = t.shipments.find(s => s.user_id === me), theirs = t.shipments.find(s => s.user_id !== me)
   const [method, setMethod] = useState<Method>('persona'), [tracking, setTracking] = useState(''), [address, setAddress] = useState(t.my_address)
+  const [photos, setPhotos] = useState<string[]>([]), [uploading, setUploading] = useState(false), [photoError, setPhotoError] = useState('')
+  const addPhotos = async (files: FileList | null) => {
+    setUploading(true); setPhotoError('')
+    try { for (const f of [...files ?? []].slice(0, 4 - photos.length)) { const { name } = await api('/uploads', 'POST', await shrink(f)); setPhotos(list => [...list, name]) } }
+    catch (e) { setPhotoError((e as Error).message) }
+    setUploading(false)
+  }
   const paid = t.all_paid, delivered = (!iSend || !!mine) && (!theySend || !!theirs), m = METHODS[method]
   let n = 0
   const submit = (e: FormEvent, path: string, body: object) => { e.preventDefault(); act(path, body) }
   const shipment = (s: NonNullable<typeof mine>) => { const x = METHODS[s.method as Method]; return <>{x.name}
-    {x.courier && <><br />{s.method === 'uber' ? <a href={s.tracking} target="_blank" rel="noopener noreferrer">Seguir el envío</a> : <>Seguimiento <b className="code">{s.tracking}</b> · <a href={x.url} target="_blank" rel="noopener noreferrer">Ir a {x.name}</a></>}</>}</> }
+    {x.courier && <><PackagePhotos photos={s.photos.map((file, i) => ({ file, label: `Foto ${i + 1} del paquete` }))} />{s.method === 'uber' ? <a href={s.tracking} target="_blank" rel="noopener noreferrer">Seguir el envío</a> : <>Seguimiento <b className="code">{s.tracking}</b> · <a href={x.url} target="_blank" rel="noopener noreferrer">Ir a {x.name}</a></>}</>}</> }
   return <section className="deal-steps">
     {t.other.phone && <p className="contact">Teléfono de {name}: <a href={`tel:${t.other.phone}`}>{t.other.phone}</a></p>}
     {t.dispute && <div className="note warnbox"><b>Trato en revisión</b><p>{t.dispute.mine ? 'Informaste' : `${name} informó`}: {t.dispute.reason}</p><p className="muted small">El dinero sigue retenido hasta que se resuelva.</p>
@@ -36,14 +44,18 @@ export function Deal({ t, me, act, busy }: { t: Trade; me: number; act: Act; bus
         {theySend && <form className="mini-form" onSubmit={e => submit(e, 'address', { address })}>
           <label>Tu dirección (solo si te lo envían)<input value={address} onChange={e => setAddress(e.target.value)} maxLength={200} placeholder="Calle, número, depto, comuna" /></label>
           <button className="btn ghost" disabled={busy || address.trim().length < 8 || address === t.my_address}>{t.my_address ? 'Actualizar' : 'Guardar'}</button></form>}
-        {iSend && (mine ? <p><b>Lo tuyo:</b> {shipment(mine)}</p> : !paid ? <p className="muted">Podrás entregar cuando los pagos estén retenidos.</p> : <form className="mini-form" onSubmit={e => submit(e, 'ship', { method, tracking })}>
+        {iSend && (mine ? <p><b>Lo tuyo:</b> {shipment(mine)}</p> : !paid ? <p className="muted">Podrás entregar cuando los pagos estén retenidos.</p> : <form className="mini-form" onSubmit={e => submit(e, 'ship', { method, tracking, photos })}>
           {t.their_address && m.courier && <p><b>Enviar a:</b> {t.their_address}</p>}
           <p className="small">{DELIVERY[t.my_delivery!].own}</p>
           <label data-tour="entrega">¿Cómo entregas lo tuyo?<select value={method} onChange={e => { setMethod(e.target.value as Method); setTracking('') }}>{Object.entries(METHODS).filter(([, x]) => !meetOnly || !x.courier).map(([k, x]) => <option key={k} value={k}>{x.name}</option>)}</select></label>
           <p className="muted small">{m.help} {m.url && <a href={m.url} target="_blank" rel="noopener noreferrer">Abrir {m.name}</a>}</p>
           {m.courier && !t.their_address && <p className="warn small">Falta que {name} indique su dirección.</p>}
+          {m.courier && <fieldset><legend>Fotos antes de enviar</legend><div className="photos">
+            {photos.map((n, i) => <div key={n} className="photo"><img src={net.photo(n)} alt={`Foto ${i + 1} del paquete`} /><button type="button" aria-label={`Quitar foto ${i + 1}`} onClick={() => setPhotos(photos.filter(x => x !== n))}><Icon n="x" s={16} /></button></div>)}
+            {photos.length < 4 && <label className="photo add"><Icon n="camera" s={28} /><span>{uploading ? 'Subiendo…' : 'Agregar'}</span><input type="file" accept="image/*" multiple disabled={uploading} onChange={e => { addPhotos(e.target.files); e.target.value = '' }} /></label>}
+          </div><small className="muted">Una del contenido y otra del paquete cerrado (hasta 4). Que no se vean datos de otras personas.</small>{photoError && <p className="error" role="alert">{photoError}</p>}</fieldset>}
           {m.courier && <label>{method === 'uber' ? 'Enlace de seguimiento' : 'Número de seguimiento'}<input value={tracking} onChange={e => setTracking(e.target.value)} maxLength={300} inputMode={method === 'uber' ? 'url' : 'text'} /></label>}
-          <button className="btn" disabled={busy || !!t.dispute || (m.courier && (!t.their_address || tracking.trim().length < 4))}>{m.courier ? 'Ya lo envié' : 'Elegir entrega en persona'}</button></form>)}
+          <button className="btn" disabled={busy || !!t.dispute || (m.courier && (!t.their_address || tracking.trim().length < 4 || photos.length < 2))}>{m.courier ? 'Ya lo envié' : 'Elegir entrega en persona'}</button></form>)}
         {theySend && !theirs && <p className="small">{name} {DELIVERY[t.their_delivery!].other}</p>}
         {theySend && <p><b>De {name}:</b> {theirs ? shipment(theirs) : 'todavía no registra su entrega.'}</p>}
         {theySend && theirs && (theirs.received_at ? <p><Icon n="check" s={15} /> Marcaste que lo recibiste.</p>

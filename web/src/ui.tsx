@@ -55,6 +55,8 @@ export function MoneySummary({ m }: { m: Money }) {
     <dt className="total">Pagas tú</dt><dd className="total">{clp(m.pay)}</dd>
     {m.cash_in > 0 && <><dt className="total">Recibes</dt><dd className="total">{clp(m.payout)}</dd></>}</dl>
 }
+export const PackagePhotos = ({ photos }: { photos: { file: string; label: string }[] }) => !photos.length ? null :
+  <div className="photos">{photos.map(p => <a key={p.file} className="photo" href={net.photo(p.file)} target="_blank" rel="noopener noreferrer"><img src={net.photo(p.file)} alt={p.label} /></a>)}</div>
 export const Items = ({ items }: { items: Listing[] }) => <ul className="items">{items.map((l, i) => <Item key={l.id} l={l} first={!i} />)}</ul>
 
 /** Ficha que sube desde abajo (centrada en pantallas grandes). */

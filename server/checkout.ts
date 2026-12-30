@@ -41,7 +41,7 @@ export function setAddress(db: Db, me: number, id: number, b: Body) {
   })
 }
 
-export function ship(db: Db, me: number, id: number, b: Body) {
+export function ship(db: Db, me: number, id: number, b: Body, hasPhoto: (name: string) => boolean) {
   db.tx(() => {
     const { t, other } = accepted(db, me, id)
     if (!sends(db, id, me)) throw bad('No tienes nada que enviar en este trato')
@@ -49,7 +49,7 @@ export function ship(db: Db, me: number, id: number, b: Body) {
     if (!paidUp(db, id)) throw new ApiError(409, 'Espera a que los pagos queden retenidos antes de entregar')
     const method = oneOf(b, 'method', 'forma de entrega', Object.keys(METHODS) as Method[])
     if (METHODS[method].courier && deliveryOf(db, p.id, me) === 'persona') throw bad('Publicaste la entrega solo en persona')
-    let tracking = ''
+    let tracking = '', photos: string[] = []
     if (METHODS[method].courier) {
       if (!db.get('SELECT 1 FROM addresses WHERE trade_id = ? AND user_id = ?', id, other)) throw new ApiError(409, 'La otra persona todavía no indica su dirección')
       tracking = text(b, 'tracking', 'número o enlace de seguimiento', 300, 4)
@@ -58,7 +58,14 @@ export function ship(db: Db, me: number, id: number, b: Body) {
         if (u?.protocol !== 'https:' || !/(^|\.)uber\.com$/.test(u.hostname)) throw bad('Pega el enlace de seguimiento que entrega Uber')
       } else if (!/^[A-Za-z0-9 -]{4,40}$/.test(tracking)) throw bad('Revisa el número de seguimiento')
     }
-    db.run('INSERT OR REPLACE INTO shipments (trade_id, user_id, method, tracking, sent_at) VALUES (?,?,?,?,?)', id, me, method, tracking, Date.now())
+    // Antes de despachar quedan fotos del contenido y del paquete cerrado: son la prueba si hay un reclamo.
+    if (METHODS[method].courier) {
+      const list = b.photos
+      if (!Array.isArray(list) || list.length < 2 || list.length > 4 || new Set(list).size !== list.length ||
+        !list.every(p => typeof p === 'string' && /^[a-f0-9]{32}\.(jpg|png|webp)$/.test(p) && hasPhoto(p))) throw bad('Agrega las fotos: una del contenido y otra del paquete cerrado')
+      photos = list as string[]
+    }
+    db.run('INSERT OR REPLACE INTO shipments (trade_id, user_id, method, tracking, sent_at, photos) VALUES (?,?,?,?,?,?)', id, me, method, tracking, Date.now(), JSON.stringify(photos))
     event(db, t, me, METHODS[method].courier ? 'shipped' : 'meet')
     notify(db, other, id, METHODS[method].courier ? `Envío en camino por ${METHODS[method].name}` : 'Entrega en persona', METHODS[method].courier ? 'Revisa el seguimiento en el trato.' : 'Acuerden lugar y hora por mensaje.')
     announceDeadline(db, id)

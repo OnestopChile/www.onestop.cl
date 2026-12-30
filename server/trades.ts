@@ -239,7 +239,7 @@ export function getTrade(db: Db, me: number, id: number) {
     // El teléfono y la dirección solo se comparten una vez cerrado el acuerdo.
     other: db.get(`SELECT id, name, region, comuna${open ? ', phone' : ''} FROM users WHERE id = ?`, other),
     money, all_paid: open && paidUp(db, id), my_delivery: deliveryOf(db, last.id, me), their_delivery: deliveryOf(db, last.id, other),
-    shipments: db.all('SELECT user_id, method, tracking, sent_at, received_at FROM shipments WHERE trade_id = ?', id),
+    shipments: db.all('SELECT user_id, method, tracking, sent_at, received_at, photos FROM shipments WHERE trade_id = ?', id).map(s => ({ ...s, photos: JSON.parse(s.photos) })),
     my_address: address(me), their_address: address(other),
     dispute: t.dispute ? { reason: t.dispute, mine: t.dispute_by === me } : null,
     release_at: releaseAt(db, t),
