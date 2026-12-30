@@ -47,7 +47,7 @@ export function AdminPage() {
 
 function Summary({ d, change, go }: Props & { go: (v: string) => void }) {
   const x = d.totals, [title, setTitle] = useState(''), [body, setBody] = useState(''), [sent, setSent] = useState(false)
-  const todo = ([['tratos', x.releases, 'pago espera tu aprobación', 'pagos esperan tu aprobación'], ['temas', x.tickets, 'tema espera tu respuesta', 'temas esperan tu respuesta'], ['tratos', x.disputes, 'trato con dinero retenido por un problema', 'tratos con dinero retenido por un problema'], ['usuarios', x.waiting, 'cuenta espera aprobación', 'cuentas esperan aprobación'], ['tratos', x.late, 'trato atrasado: falta un envío o “Lo recibí”', 'tratos atrasados: falta un envío o “Lo recibí”']] as const).filter(t => t[1] > 0)
+  const todo = ([['tratos', x.releases, 'pago o devolución espera tu aprobación', 'pagos o devoluciones esperan tu aprobación'], ['temas', x.tickets, 'tema espera tu respuesta', 'temas esperan tu respuesta'], ['tratos', x.disputes, 'trato con dinero retenido por un problema', 'tratos con dinero retenido por un problema'], ['usuarios', x.waiting, 'cuenta espera aprobación', 'cuentas esperan aprobación'], ['tratos', x.late, 'trato atrasado: falta un envío o “Lo recibí”', 'tratos atrasados: falta un envío o “Lo recibí”']] as const).filter(t => t[1] > 0)
   const send = async (e: FormEvent) => {
     e.preventDefault()
     if (!await ask(`¿Enviar “${title}” a todas las personas?`, 'Enviar')) return
@@ -82,7 +82,7 @@ function Users({ d, change }: Props) {
     <input type="search" value={q} onChange={e => setQ(e.target.value)} placeholder="Buscar por nombre o correo" aria-label="Buscar personas" />
     {!data ? <Loading /> : <ul className="deals">{data.map(u => <li key={u.id}>
       <p><b>{u.name}</b><span className={`state ${u.state}`}>{u.state === 'activo' ? 'Activa' : u.state === 'baja' ? 'De baja' : 'Por aprobar'}</span></p>
-      <p className="muted small">{u.email} · {u.phone}<br />{[u.comuna, u.region].filter(Boolean).join(', ')} · {u.listings} publicadas · {u.completed} tratos</p>
+      <p className="muted small">{u.email} · <Phone n={u.phone} />{u.phone_changes.map(c => <span key={c.created_at}><br />Cambió de {c.old_phone} a {c.new_phone} {ago(c.created_at)}</span>)}<br />{[u.comuna, u.region].filter(Boolean).join(', ')} · {u.listings} publicadas · {u.completed} tratos</p>
       <div className="actions">{u.state !== 'activo' && <button className="btn" onClick={() => set(u, 'activo')}>{u.state === 'pendiente' ? 'Aceptar' : 'Reactivar'}</button>}
         {u.state !== 'baja' && <button className="btn ghost" onClick={() => set(u, 'baja')}>{u.state === 'pendiente' ? 'Rechazar' : 'Dar de baja'}</button>}</div></li>)}</ul>}
   </>
@@ -108,7 +108,7 @@ function Deals({ d, change }: Props) {
   const resolve = async (id: number, question: string, yes: string, body: object) => {
     if (await ask(question, yes)) await change(`trades/${id}/resolve`, 'POST', body).catch(() => {})
   }
-  return <><label className="check"><input type="checkbox" checked={d.settings.review} onChange={e => change('settings', 'PUT', { review: e.target.checked }).catch(() => {})} />Ningún pago se libera sin mi aprobación</label>
+  return <><label className="check"><input type="checkbox" checked={d.settings.review} onChange={e => change('settings', 'PUT', { review: e.target.checked }).catch(() => {})} />Ningún pago ni devolución sale sin mi aprobación</label>
   {!d.trades.length ? <p className="muted">Todavía no hay tratos aceptados.</p> : <ul className="deals">{d.trades.map(t => <li key={t.id} className={t.dispute || t.late || t.release ? 'warnbox' : ''}>
     <p><b>#{t.id} · {t.title}</b><span className="muted">{t.release ? 'Espera tu aprobación' : t.late ? 'Atrasado' : STATE[t.status]}</span></p>
     <p className="muted small">{t.owner} y {t.proposer} · {new Date(t.created_at).toLocaleDateString('es-CL')}{t.cash > 0 && ` · dinero ${clp(t.cash)}`}</p>
@@ -118,7 +118,7 @@ function Deals({ d, change }: Props) {
     <p className="small">{t.parts.map(p => <span key={p.name}>{p.name}: <Phone n={p.phone} /><br /></span>)}</p>
     <PackagePhotos photos={t.photos.map(p => ({ file: p.file, label: `Paquete de ${p.name}` }))} />
     {t.dispute && <p className="small">Problema: {t.dispute}</p>}
-    {t.release && <div className="actions"><button className="btn" onClick={async () => { if (await ask(`¿Liberar el dinero del trato ${t.id}?`, 'Liberar')) await change(`trades/${t.id}/release`, 'POST', {}).catch(() => {}) }}>Aprobar y liberar</button></div>}
+    {t.release && <div className="actions"><button className="btn" onClick={async () => { if (await ask(t.status === 'cancelled' ? `¿Devolver el dinero del trato ${t.id}?` : `¿Liberar el dinero del trato ${t.id}?`, t.status === 'cancelled' ? 'Devolver' : 'Liberar')) await change(`trades/${t.id}/release`, 'POST', {}).catch(() => {}) }}>{t.status === 'cancelled' ? 'Aprobar devolución' : 'Aprobar y liberar'}</button></div>}
     {(t.dispute || t.late) && <div className="actions">
       <button className="btn" onClick={() => resolve(t.id, `¿Dar por completado el trato ${t.id} y liberar el pago?`, 'Liberar', { action: 'liberar' })}>Liberar pago</button>
       <button className="btn ghost" onClick={() => resolve(t.id, `¿Anular el trato ${t.id} y devolver el dinero?`, 'Devolver', { action: 'devolver' })}>Anular y devolver</button>

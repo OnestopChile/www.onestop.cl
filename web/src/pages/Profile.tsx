@@ -1,3 +1,4 @@
+import { CodeField, type Sent } from './Login.tsx'
 import { useContext, useState, type FormEvent } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { REGIONS, TourCtx, ago, api, deals, place, useApi, useRemoteChange, useSession, type Listing, type Profile, type Wish } from '../lib.ts'
@@ -43,13 +44,36 @@ export function MyProfile() {
     <details><summary>Mis gustos y datos</summary><form className="form" onSubmit={save} onChange={() => setSaved(false)}>
       <label>Tus gustos<textarea name="bio" rows={4} maxLength={800} defaultValue={me.bio} placeholder="Me gustan los RPG japoneses y los juegos de pelea. No juego deportes." /></label>
       <label>Nombre o apodo<input name="name" required minLength={2} maxLength={40} defaultValue={me.name} /></label>
-      <label>Teléfono<input name="phone" type="tel" required maxLength={30} defaultValue={me.phone} /></label>
       <div className="two"><label>Región<select name="region" defaultValue={me.region}><option value="">Sin indicar</option>{REGIONS.map(r => <option key={r}>{r}</option>)}</select></label>
         <label>Comuna<input name="comuna" maxLength={60} defaultValue={me.comuna} /></label></div>
       <Err>{error}</Err>
       <div className="actions"><button className="btn">Guardar</button>{saved && <span role="status" className="ok">Guardado</span>}</div></form></details>
+    <PhoneChange phone={me.phone} done={refresh} />
     {data && <Reviews list={data.reviews} />}
     <div className="actions">{!!me.admin && <Link className="btn" to="/admin">Panel de administración</Link>}<Link className="btn ghost" to="/ayuda">Ayuda y soporte</Link></div>
     <div className="actions"><button className="link" onClick={tour}>Ver el tutorial</button><button className="link" onClick={async () => { await api('/logout', 'POST'); await refresh() }}>Cerrar sesión</button></div>
   </>
+}
+
+function PhoneChange({ phone, done }: { phone: string; done: () => unknown }) {
+  const [sent, setSent] = useState<Sent | null>(null), [code, setCode] = useState(''), [error, setError] = useState(''), [ok, setOk] = useState(false), [busy, setBusy] = useState(false)
+  const submit = async (e: FormEvent<HTMLFormElement>) => {
+    e.preventDefault(); setBusy(true); setError('')
+    const form = e.currentTarget
+    try {
+      if (sent) { await api('/me/phone/verify', 'POST', { ticket: sent.ticket, code }); setSent(null); setOk(true); await done() }
+      else { setSent(await api('/me/phone', 'POST', Object.fromEntries(new FormData(form)))); setCode(''); setOk(false); form.reset() }
+    } catch (err) { setError((err as Error).message) }
+    setBusy(false)
+  }
+  return <details><summary>Cambiar teléfono</summary><form className="form" onSubmit={submit}>
+    <p className="muted small">Tu número actual es <b>{phone}</b>.</p>
+    {sent ? <CodeField sent={sent} code={code} setCode={setCode} /> : <>
+      <label>Número nuevo<input name="phone" type="tel" required maxLength={30} placeholder="+56 9 1234 5678" /></label>
+      <label>Tu contraseña<input name="password" type="password" required autoComplete="current-password" /></label></>}
+    <Err>{error}</Err>
+    {ok && <p className="note">Teléfono actualizado.</p>}
+    <button className="btn" disabled={busy || (!!sent && code.length !== 6)}>{sent ? 'Confirmar cambio' : 'Enviar código al número nuevo'}</button>
+    {sent && <button type="button" className="link" onClick={() => { setSent(null); setError('') }}>Cancelar</button>}
+  </form></details>
 }

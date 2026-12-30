@@ -40,7 +40,7 @@ async function setup(...names: string[]) {
   const users: Client[] = []
   for (const n of names) {
     const u = client(); users.push(u)
-    await signup(u, { email: `${n}@x.cl`, password: 'secreta123', name: n, phone: '9 1234 5678', channel: 'email' })
+    await signup(u, { email: `${n}@x.cl`, password: 'secreta123', name: n, phone: `9 1234 ${5677 + users.length}` })
   }
   return { db, app, client, users }
 }
@@ -482,7 +482,7 @@ test('comprobante de entrega: avisa por correo y WhatsApp, y solo la confirmaci�
   await flush(db, sendersFrom({ APP_URL: 'https://app.cl/', RESEND_API_KEY: 'k', MAIL_FROM: 'a@app.cl', WHATSAPP_TOKEN: 't', WHATSAPP_PHONE_ID: '1', WHATSAPP_TEMPLATE: 'entrega' }, fake))
   assert.deepEqual(outbox().map(m => m.status), ['enviado', 'enviado'])
   assert.ok(calls[0].body.text.includes(`https://app.cl/tratos/${id}`))
-  assert.equal(calls[1].body.to, '56912345678')
+  assert.equal(calls[1].body.to, '56912345679')
   // Un recordatorio, una sola vez
   t.mock.timers.tick(864e5 + 1)
   autoRelease(db); autoRelease(db)
@@ -496,18 +496,17 @@ test('registro: la cuenta existe solo después de escribir el código', async t 
   const c = client(), data = { email: 'n@x.cl', password: 'secreta123', name: 'Nora', phone: '912345678' }
   const first = (await c('POST', '/api/register', data)).data
   const count = () => db.get('SELECT count(*) AS n FROM users')!.n
-  assert.equal(first.channel, 'sms')
+  assert.equal(first.to, '+56912345678')
   assert.equal(count(), 0)
   assert.equal((await c('POST', '/api/login', data)).status, 401)
   const wrong = first.test_code === '000000' ? '111111' : '000000'
   assert.equal((await c('POST', '/api/register/verify', { ticket: first.ticket, code: wrong })).status, 400)
   t.mock.timers.tick(11 * 60e3)
   assert.equal((await c('POST', '/api/register/verify', { ticket: first.ticket, code: first.test_code })).status, 410)
-  const second = (await c('POST', '/api/register', { ...data, channel: 'email' })).data
-  assert.equal(second.to, 'n@x.cl')
+  const second = (await c('POST', '/api/register', data)).data
   for (let i = 0; i < 5; i++) await c('POST', '/api/register/verify', { ticket: second.ticket, code: 'x' })
   assert.equal((await c('POST', '/api/register/verify', { ticket: second.ticket, code: second.test_code })).status, 410)
-  await signup(c, { ...data, channel: 'email' })
+  await signup(c, data)
   assert.equal(count(), 1)
 })
 
@@ -533,4 +532,41 @@ test('sin mi aprobación no se libera ningún pago', async () => {
   const after = (await jefa('POST', `/api/admin/trades/${id}/release`)).data
   assert.equal(after.totals.releases, 0)
   assert.equal((await ana('GET', `/api/trades/${id}`)).data.money.status, 'released')
+})
+
+test('las devoluciones también esperan mi aprobación', async () => {
+  const { db, users: [ana, beto, jefa] } = await setup('ana', 'beto', 'jefa')
+  db.run(`UPDATE users SET admin = 1 WHERE email = 'jefa@x.cl'`)
+  db.run(`DELETE FROM meta WHERE key = 'settings'`)
+  const l = await listing(ana)
+  const id = (await beto('POST', '/api/trades', { listing_id: l, items: [l], cash: 10000, cash_from: 'me' })).data.id
+  await ana('POST', `/api/trades/${id}/accept`, { proposal_id: (await ana('GET', `/api/trades/${id}`)).data.proposals[0].id })
+  await beto('POST', `/api/trades/${id}/pay`)
+  const cancelled = (await ana('POST', `/api/trades/${id}/close`)).data
+  assert.equal(cancelled.status, 'cancelled')
+  assert.equal((await beto('GET', `/api/trades/${id}`)).data.money.status, 'held')
+  const panel = (await jefa('GET', '/api/admin')).data
+  assert.equal(panel.totals.releases, 1)
+  assert.equal(panel.trades[0].release, true)
+  assert.equal((await jefa('POST', `/api/admin/trades/${id}/release`)).data.totals.releases, 0)
+  assert.equal((await beto('GET', `/api/trades/${id}`)).data.money.status, 'refunded')
+})
+
+test('cambio de teléfono: contraseña, código al número nuevo e historial', async () => {
+  const { db, users: [ana, beto, jefa] } = await setup('ana', 'beto', 'jefa')
+  db.run(`UPDATE users SET admin = 1 WHERE email = 'jefa@x.cl'`)
+  const data = { name: 'ana', region: 'Maule', comuna: '', bio: '' }
+  assert.equal((await ana('PATCH', '/api/me', { ...data, phone: '987654321' })).status, 409)
+  assert.equal((await ana('POST', '/api/me/phone', { phone: '987654321', password: 'mala-clave' })).status, 400)
+  const sent = (await ana('POST', '/api/me/phone', { phone: '987654321', password: 'secreta123' })).data
+  const me = async () => (await ana('GET', '/api/me')).data.user.phone
+  assert.equal(await me(), '+56912345678')
+  // El código de otra persona no sirve, ni para crear cuentas
+  assert.equal((await beto('POST', '/api/me/phone/verify', { ticket: sent.ticket, code: sent.test_code })).status, 410)
+  assert.equal((await beto('POST', '/api/register/verify', { ticket: sent.ticket, code: sent.test_code })).status, 410)
+  assert.equal((await ana('POST', '/api/me/phone/verify', { ticket: sent.ticket, code: sent.test_code })).status, 200)
+  assert.equal(await me(), '+56987654321')
+  const list = (await jefa('GET', '/api/admin/users?q=ana')).data
+  assert.equal(list[0].phone_changes[0].old_phone, '+56912345678')
+  assert.deepEqual(db.all('SELECT channel FROM outbox').map(m => m.channel), ['email'])
 })

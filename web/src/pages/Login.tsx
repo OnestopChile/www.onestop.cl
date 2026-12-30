@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from 'react'
+import { useState, type FormEvent } from 'react'
 import { Navigate, useSearchParams } from 'react-router-dom'
 import { REGIONS, api, useSession } from '../lib.ts'
 import { askPermission } from '../notices.ts'
@@ -14,9 +14,8 @@ export function Login() {
 export function Account({ start }: { start: 'login' | 'register' }) {
   const { refresh } = useSession()
   const [mode, setMode] = useState(start), [error, setError] = useState(''), [busy, setBusy] = useState(false)
-  const [sent, setSent] = useState<{ ticket: string; channel: 'sms' | 'email'; to: string; test_code?: string } | null>(null)
-  const [channels, setChannels] = useState<string[]>([]), [code, setCode] = useState('')
-  useEffect(() => { api<string[]>('/register/channels').then(setChannels, () => {}) }, [])
+  const [sent, setSent] = useState<Sent | null>(null)
+  const [code, setCode] = useState('')
   const reg = mode === 'register'
   const run = async (fn: () => Promise<void>) => { setBusy(true); setError(''); try { await fn() } catch (err) { setError((err as Error).message) } setBusy(false) }
   const submit = (e: FormEvent<HTMLFormElement>) => {
@@ -29,9 +28,7 @@ export function Account({ start }: { start: 'login' | 'register' }) {
   return <>
   {sent && <form className="form narrow" onSubmit={verify}>
     <h1>Escribe tu código</h1>
-    <p>Lo enviamos {sent.channel === 'sms' ? 'por mensaje de texto al' : 'al correo'} <b>{sent.to}</b>. Vence en 10 minutos.</p>
-    {sent.test_code && <p className="note">Modo de prueba: no se envía nada. Tu código es <b className="code">{sent.test_code}</b></p>}
-    <label>Código de 6 números<input name="code" inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={code} onChange={e => setCode(e.target.value.replace(/\D/g, ''))} autoFocus /></label>
+    <CodeField sent={sent} code={code} setCode={setCode} />
     <Err>{error}</Err>
     <button className="btn cta" disabled={busy || code.length !== 6}>Crear mi cuenta</button>
     <button type="button" className="link" onClick={() => { setSent(null); setError('') }}>Corregir mis datos o pedir otro código</button>
@@ -44,11 +41,19 @@ export function Account({ start }: { start: 'login' | 'register' }) {
     <label>Contraseña<input name="password" type="password" required minLength={reg ? 8 : undefined} autoComplete={reg ? 'new-password' : 'current-password'} />{reg && <small>Mínimo 8 caracteres</small>}</label>
     {reg && <div className="two"><label>Región<select name="region" required defaultValue=""><option value="" disabled>Elige</option>{REGIONS.map(r => <option key={r}>{r}</option>)}</select></label>
       <label>Comuna<input name="comuna" maxLength={60} /></label></div>}
-    {reg && channels.length > 1 && <label>¿Dónde quieres recibir tu código?<select name="channel">{channels.map(c => <option key={c} value={c}>{c === 'sms' ? 'Mensaje de texto a mi teléfono' : 'Mi correo'}</option>)}</select></label>}
     {reg && <p className="muted small">Tu correo nunca se muestra. Tu teléfono solo lo ve la otra persona cuando cierran un trato. Al crear la cuenta aceptas recibir avisos de tus tratos por correo y WhatsApp.</p>}
     <Err>{error}</Err>
     <button className="btn cta" disabled={busy}>{reg ? 'Enviarme el código' : 'Entrar'}</button>
     <button type="button" className="link" onClick={() => { setMode(reg ? 'login' : 'register'); setError('') }}>{reg ? 'Ya tengo cuenta' : 'Crear una cuenta nueva'}</button>
   </form>
+  </>
+}
+
+export type Sent = { ticket: string; to: string; test_code?: string }
+export function CodeField({ sent, code, setCode }: { sent: Sent; code: string; setCode: (v: string) => void }) {
+  return <>
+    <p>Lo enviamos por mensaje de texto al <b>{sent.to}</b>. Vence en 10 minutos.</p>
+    {sent.test_code && <p className="note">Modo de prueba: no se envía nada. Tu código es <b className="code">{sent.test_code}</b></p>}
+    <label>Código de 6 números<input name="code" inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={code} onChange={e => setCode(e.target.value.replace(/\D/g, ''))} autoFocus /></label>
   </>
 }

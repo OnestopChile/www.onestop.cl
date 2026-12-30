@@ -7,9 +7,9 @@ type Message = { id: number; channel: Channel; to_address: string; name: string;
 export type Senders = Partial<Record<Channel, (m: Message) => Promise<void>>>
 
 /** `name`: de quién es el envío; `link`: ruta dentro de la app donde se responde. */
-export function queueMessages(db: Db, user: number, m: { name: string; subject: string; body: string; link: string }) {
+export function queueMessages(db: Db, user: number, m: { name: string; subject: string; body: string; link: string }, only?: Channel) {
   const u = db.get('SELECT email, phone FROM users WHERE id = ?', user)!
-  for (const [channel, to] of [['email', u.email], ['whatsapp', u.phone]] as const) if (to)
+  for (const [channel, to] of [['email', u.email], ['whatsapp', u.phone]] as const) if (to && (!only || channel === only))
     db.run('INSERT INTO outbox (user_id, channel, to_address, name, subject, body, link, created_at) VALUES (?,?,?,?,?,?,?,?)', user, channel, to, m.name, m.subject, m.body, m.link, Date.now())
 }
 
@@ -47,20 +47,14 @@ export function sendersFrom(env: Record<string, string | undefined>, send: typeo
   return senders
 }
 
-export type CodeChannel = 'email' | 'sms'
-export type Codes = { channels: CodeChannel[]; send: (channel: CodeChannel, to: string, code: string) => Promise<void> }
-/** Códigos de registro: correo (RESEND_API_KEY, MAIL_FROM) o mensaje de texto (TWILIO_SID, TWILIO_TOKEN, TWILIO_FROM). No pasan por la bandeja: no se guardan. */
-export function codesFrom(env: Record<string, string | undefined>, send: typeof fetch = fetch): Codes | undefined {
-  const channels: CodeChannel[] = []
-  if (env.TWILIO_SID && env.TWILIO_TOKEN && env.TWILIO_FROM) channels.push('sms')
-  if (env.RESEND_API_KEY && env.MAIL_FROM) channels.push('email')
-  if (!channels.length) return undefined
-  const text = (code: string) => `Tu código de Gms4All es ${code}. Vence en 10 minutos.`
-  return { channels, send: async (channel, to, code) => {
-    if (channel === 'email') return post(send, 'https://api.resend.com/emails', env.RESEND_API_KEY!, { from: env.MAIL_FROM, to: [to], subject: 'Tu código de Gms4All', text: text(code) })
+export type Sms = (to: string, text: string) => Promise<void>
+/** Mensajes de texto por Twilio (TWILIO_SID, TWILIO_TOKEN, TWILIO_FROM): códigos y avisos de seguridad. No pasan por la bandeja. */
+export function smsFrom(env: Record<string, string | undefined>, send: typeof fetch = fetch): Sms | undefined {
+  if (!env.TWILIO_SID || !env.TWILIO_TOKEN || !env.TWILIO_FROM) return undefined
+  return async (to, text) => {
     const r = await send(`https://api.twilio.com/2010-04-01/Accounts/${env.TWILIO_SID}/Messages.json`, { method: 'POST', signal: AbortSignal.timeout(10_000),
       headers: { authorization: `Basic ${btoa(`${env.TWILIO_SID}:${env.TWILIO_TOKEN}`)}`, 'content-type': 'application/x-www-form-urlencoded' },
-      body: new URLSearchParams({ To: to, From: env.TWILIO_FROM!, Body: text(code) }).toString() })
+      body: new URLSearchParams({ To: to, From: env.TWILIO_FROM!, Body: text }).toString() })
     if (!r.ok) throw new Error(`El servicio respondió ${r.status}`)
-  } }
+  }
 }

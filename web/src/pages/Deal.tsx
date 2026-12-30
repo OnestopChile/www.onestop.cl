@@ -81,6 +81,6 @@ export function Deal({ t, me, act, busy }: { t: Trade; me: number; act: Act; bus
       </Step>
     </ol>
     <Link className="btn ghost" to={`/ayuda?tema=envios&trato=${t.id}`}>Tengo un problema con este trato</Link>
-    {!t.dispute && !t.i_done && !t.they_done && !t.shipments.some(s => s.method !== 'persona') && <button className="link" disabled={busy} onClick={async () => { if (await ask('¿Cancelar el trato? Si hay un pago retenido, se devuelve.', 'Cancelar trato')) act('close') }}>Cancelar trato</button>}
+    {!t.dispute && !t.i_done && !t.they_done && !t.shipments.some(s => s.method !== 'persona') && <button className="link" disabled={busy} onClick={async () => { if (await ask('¿Cancelar el trato? Si hay un pago retenido, se devolverá cuando Gms4All lo apruebe.', 'Cancelar trato')) act('close') }}>Cancelar trato</button>}
   </section>
 }

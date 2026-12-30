@@ -8,7 +8,7 @@ export type Me = Profile & { email: string; phone: string; admin: number; state:
 export type Look = { fondos: Record<string, string>; level: number | null; title1: string; title2: string }
 export type Ticket = { id: number; user_id: number; user_name: string; topic: string; option: string; trade_id: number | null; status: 'abierto' | 'respondido' | 'cerrado'; created_at: number; updated_at: number }
 export type TicketFull = Ticket & { phone: string; dispute: { status: string; dispute: string } | null; messages: { id: number; user_id: number; support: number; name: string; body: string; created_at: number }[] }
-export type AdminUser = { id: number; name: string; email: string; phone: string; region: string; comuna: string; state: 'activo' | 'pendiente' | 'baja'; listings: number; completed: number }
+export type AdminUser = { id: number; name: string; email: string; phone: string; region: string; comuna: string; state: 'activo' | 'pendiente' | 'baja'; listings: number; completed: number; phone_changes: { old_phone: string; new_phone: string; created_at: number }[] }
 export type AdminListing = { id: number; title: string; price: number | null; plan: string; status: string; user_name: string }
 export type Kind = 'game' | 'console' | 'accessory'
 import type { Delivery, Rates } from '../../server/kinds.ts'

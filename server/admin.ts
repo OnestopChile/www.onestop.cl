@@ -6,7 +6,7 @@ import { getRates, setRates } from './rates.ts'
 import { allTickets } from './support.ts'
 import { isLate, resolveDispute } from './checkout.ts'
 import { HOLIDAYS } from './kinds.ts'
-import { event, releaseMoney, type Trade } from './trades.ts'
+import { event, refundMoney, releaseMoney, type Trade } from './trades.ts'
 
 type Body = Record<string, unknown>
 export function requireAdmin(db: Db, me: number) {
@@ -60,10 +60,12 @@ export function saveRates(db: Db, me: number, b: Body) {
 
 export function users(db: Db, q: string) {
   const like = `%${q.replace(/[%_]/g, '')}%`
+  const history = (id: number) => db.all('SELECT old_phone, new_phone, created_at FROM phone_changes WHERE user_id = ? ORDER BY id DESC LIMIT 5', id)
   return db.all(`SELECT u.id, u.name, u.email, u.phone, u.region, u.comuna, u.state, u.created_at,
       (SELECT count(*) FROM listings l WHERE l.user_id = u.id AND l.status = 'active') AS listings,
       (SELECT count(*) FROM trades t WHERE t.status = 'completed' AND u.id IN (t.owner_id, t.proposer_id)) AS completed
     FROM users u WHERE u.admin = 0 AND (u.name LIKE ? OR u.email LIKE ?) ORDER BY (u.state = 'pendiente') DESC, u.id DESC LIMIT 100`, like, like)
+    .map(u => ({ ...u, phone_changes: history(u.id) }))
 }
 /** Aprobar, dar de baja o reactivar. Quien está de baja puede terminar sus tratos en curso y escribir a soporte. */
 export function setUserState(db: Db, me: number, id: number, b: Body) {
@@ -106,12 +108,14 @@ export function announce(db: Db, me: number, b: Body) {
     log(db, me, `Envió un aviso a todos: ${title}`)
   })
 }
-/** Libera el dinero de un trato completado que esperaba revisión. */
+/** Aprueba el dinero que esperaba revisión: pago de un trato completado o devolución de uno anulado. */
 export function approveRelease(db: Db, me: number, id: number) {
   db.tx(() => {
-    if (!db.get(`SELECT 1 FROM deal_money m JOIN trades t ON t.id = m.trade_id WHERE t.id = ? AND t.status = 'completed' AND m.status = 'held'`, id)) throw new ApiError(409, 'Ese trato no tiene dinero esperando aprobación')
-    releaseMoney(db, id)
-    log(db, me, `Trato #${id}: aprobó la liberación del dinero`)
+    const t = db.get(`SELECT t.status FROM deal_money m JOIN trades t ON t.id = m.trade_id WHERE t.id = ? AND t.status IN ('completed','cancelled') AND m.status = 'held'`, id)
+    if (!t) throw new ApiError(409, 'Ese trato no tiene dinero esperando aprobación')
+    const refund = t.status === 'cancelled'
+    ;(refund ? refundMoney : releaseMoney)(db, id)
+    log(db, me, `Trato #${id}: aprobó la ${refund ? 'devolución' : 'liberación'} del dinero`)
   })
 }
 export function resolve(db: Db, me: number, id: number, b: Body) {
@@ -132,13 +136,13 @@ export function overview(db: Db) {
   const trades = db.all(`SELECT t.id, t.status, t.dispute, t.created_at, t.owner_id, t.proposer_id, l.title, o.name AS owner, p.name AS proposer,
       (SELECT cash FROM proposals WHERE trade_id = t.id ORDER BY id DESC LIMIT 1) AS cash
     FROM trades t JOIN listings l ON l.id = t.listing_id JOIN users o ON o.id = t.owner_id JOIN users p ON p.id = t.proposer_id
-    WHERE EXISTS (SELECT 1 FROM deal_money m WHERE m.trade_id = t.id) ORDER BY (t.status = 'completed' AND EXISTS (SELECT 1 FROM deal_money m WHERE m.trade_id = t.id AND m.status = 'held')) DESC, (t.dispute <> '') DESC, (t.status = 'accepted') DESC, t.id DESC LIMIT 200`)
+    WHERE EXISTS (SELECT 1 FROM deal_money m WHERE m.trade_id = t.id) ORDER BY (t.status IN ('completed','cancelled') AND EXISTS (SELECT 1 FROM deal_money m WHERE m.trade_id = t.id AND m.status = 'held')) DESC, (t.dispute <> '') DESC, (t.status = 'accepted') DESC, t.id DESC LIMIT 200`)
   return {
     rates: getRates(db), settings: getSettings(db), look: getLook(db),
     totals: {
       earned: sum('sale + swap', `status = 'released'`),
       pending: sum('sale + swap', `status IN ('due','held') AND trade_id IN (SELECT id FROM trades WHERE status IN ('accepted','completed'))`),
-      releases: count(`SELECT count(*) AS n FROM trades t WHERE status = 'completed' AND EXISTS (SELECT 1 FROM deal_money m WHERE m.trade_id = t.id AND m.status = 'held')`),
+      releases: count(`SELECT count(*) AS n FROM trades t WHERE status IN ('completed','cancelled') AND EXISTS (SELECT 1 FROM deal_money m WHERE m.trade_id = t.id AND m.status = 'held')`),
       custody: sum('pay', `status = 'held'`),
       completed: count(`SELECT count(*) AS n FROM trades WHERE status = 'completed'`),
       users: count('SELECT count(*) AS n FROM users WHERE admin = 0'),
@@ -149,7 +153,7 @@ export function overview(db: Db) {
     },
     tickets: allTickets(db),
     messages: db.all('SELECT m.id, m.channel, m.to_address, m.subject, m.status, m.error, m.created_at, u.name FROM outbox m JOIN users u ON u.id = m.user_id ORDER BY m.id DESC LIMIT 60'),
-    trades: trades.map(t => ({ ...t, late: late.has(t.id), release: t.status === 'completed' && !!db.get(`SELECT 1 FROM deal_money WHERE trade_id = ? AND status = 'held'`, t.id), photos: db.all('SELECT u.name, s.photos, s.proof FROM shipments s JOIN users u ON u.id = s.user_id WHERE s.trade_id = ?', t.id).flatMap(s => [...JSON.parse(s.photos) as string[], ...s.proof ? [s.proof as string] : []].map(file => ({ name: s.name as string, file }))), parts: db.all('SELECT u.name, u.phone, m.pay, m.payout, m.sale, m.swap, m.deposit, m.forfeit, m.status FROM deal_money m JOIN users u ON u.id = m.user_id WHERE m.trade_id = ?', t.id) })),
+    trades: trades.map(t => ({ ...t, late: late.has(t.id), release: (t.status === 'completed' || t.status === 'cancelled') && !!db.get(`SELECT 1 FROM deal_money WHERE trade_id = ? AND status = 'held'`, t.id), photos: db.all('SELECT u.name, s.photos, s.proof FROM shipments s JOIN users u ON u.id = s.user_id WHERE s.trade_id = ?', t.id).flatMap(s => [...JSON.parse(s.photos) as string[], ...s.proof ? [s.proof as string] : []].map(file => ({ name: s.name as string, file }))), parts: db.all('SELECT u.name, u.phone, m.pay, m.payout, m.sale, m.swap, m.deposit, m.forfeit, m.status FROM deal_money m JOIN users u ON u.id = m.user_id WHERE m.trade_id = ?', t.id) })),
     log: db.all('SELECT a.id, a.action, a.created_at, u.name FROM admin_log a JOIN users u ON u.id = a.admin_id ORDER BY a.id DESC LIMIT 60'),
   }
 }

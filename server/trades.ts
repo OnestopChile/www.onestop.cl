@@ -116,7 +116,7 @@ export function close(db: Db, me: number, id: number) {
       if (t.owner_done || t.proposer_done || db.get(`SELECT 1 FROM shipments WHERE trade_id = ? AND (method <> 'persona' OR received_at IS NOT NULL)`, id))
         throw new ApiError(409, 'Ya hay una entrega en curso. Si algo salió mal, informa un problema.')
       release(db, t, me)
-      notify(db, other, id, `${name(db, me)} canceló el trato`, 'Si había un pago retenido, se devuelve.')
+      notify(db, other, id, `${name(db, me)} canceló el trato`, 'Si había un pago retenido, se devolverá.')
       return
     } else if (t.status !== 'pending') throw new ApiError(409, 'Este trato ya está cerrado')
     const status = t.status === 'pending' && p.author_id !== me ? 'rejected' : 'cancelled'
@@ -125,13 +125,24 @@ export function close(db: Db, me: number, id: number) {
     notify(db, other, id, `${name(db, me)} ${status === 'rejected' ? 'rechazó tu propuesta' : 'retiró su oferta'}`)
   })
 }
-/** Anula un trato aceptado: libera las publicaciones y devuelve el pago retenido. */
-export function release(db: Db, t: Trade, actor: number) {
+/** Anula un trato aceptado: libera las publicaciones. Lo ya pagado se devuelve cuando quien administra lo aprueba. */
+export function release(db: Db, t: Trade, actor: number, approved = false) {
   for (const l of proposalItems(db, current(db, t.id).id)) db.run(`UPDATE listings SET status = 'active' WHERE id = ? AND status = 'reserved'`, l.id)
-  db.run(`UPDATE deal_money SET status = CASE WHEN status = 'held' AND pay > 0 THEN 'refunded' ELSE 'void' END, updated_at = ? WHERE trade_id = ? AND status IN ('due','held')`, Date.now(), t.id)
+  db.run(`UPDATE deal_money SET status = 'void', updated_at = ? WHERE trade_id = ? AND (status = 'due' OR (status = 'held' AND pay = 0))`, Date.now(), t.id)
   db.run(`UPDATE trades SET status = 'cancelled' WHERE id = ?`, t.id)
   event(db, t, actor, 'cancelled')
+  const paid = db.all(`SELECT user_id FROM deal_money WHERE trade_id = ? AND status = 'held'`, t.id)
+  if (!paid.length) return
+  if (approved || setting(db, 'review') === false) return refundMoney(db, t.id)
+  for (const m of paid) notify(db, m.user_id, t.id, 'Tu devolución está en revisión', 'Sale cuando Gms4All la apruebe.')
+  askAdmins(db, 'Hay una devolución esperando tu aprobación', t.id)
 }
+export function refundMoney(db: Db, trade: number) {
+  for (const m of db.all(`SELECT user_id, pay FROM deal_money WHERE trade_id = ? AND pay > 0 AND status = 'held'`, trade))
+    notify(db, m.user_id, trade, `Te devolvimos ${clp(m.pay)}`, 'El trato se anuló.')
+  db.run(`UPDATE deal_money SET status = 'refunded', updated_at = ? WHERE trade_id = ? AND status = 'held'`, Date.now(), trade)
+}
+const askAdmins = (db: Db, title: string, trade: number) => { for (const a of db.all('SELECT id FROM users WHERE admin = 1')) notify(db, a.id, null, title, `Trato #${trade}`) }
 const kindOfDeal = (items: Record<string, any>[]) => new Set(items.map(i => i.user_id)).size > 1 ? 'Intercambio' : 'Venta'
 
 /** Cada parte da su conformidad; con ambas, el trato termina y se libera el pago. */
@@ -191,7 +202,7 @@ export function finish(db: Db, t: Trade, actor: number, approved = false) {
   const money = db.all(`SELECT user_id FROM deal_money WHERE trade_id = ? AND status = 'held' AND (pay > 0 OR payout > 0)`, t.id)
   if (approved || !money.length || setting(db, 'review') === false) return releaseMoney(db, t.id)
   for (const m of money) notify(db, m.user_id, t.id, 'Tu dinero está en revisión', 'Se libera cuando Gms4All lo apruebe.')
-  for (const a of db.all('SELECT id FROM users WHERE admin = 1')) notify(db, a.id, null, 'Hay un pago esperando tu aprobación', `Trato #${t.id}`)
+  askAdmins(db, 'Hay un pago esperando tu aprobación', t.id)
 }
 export function releaseMoney(db: Db, trade: number) {
   for (const m of db.all(`SELECT user_id, deposit FROM deal_money WHERE trade_id = ? AND deposit > 0 AND status = 'held'`, trade))

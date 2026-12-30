@@ -1,4 +1,5 @@
-import type { Codes } from './messages.ts'
+import { notify } from './notify.ts'
+import { queueMessages, type Sms } from './messages.ts'
 import { Hono, type Context } from 'hono'
 import { cors } from 'hono/cors'
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie'
@@ -16,7 +17,7 @@ import * as trades from './trades.ts'
 
 type Env = { Variables: { me: number | null } }
 export type Photos = { save(name: string, data: Uint8Array<ArrayBuffer>): Promise<void>; read(name: string): Promise<Uint8Array<ArrayBuffer> | null>; has(name: string): boolean }
-type Options = { photos: Photos; secureCookies: boolean; testPayments?: boolean; codes?: Codes; clientIp?: (c: Context) => string; counts?: Map<string, number> }
+type Options = { photos: Photos; secureCookies: boolean; testPayments?: boolean; sms?: Sms; clientIp?: (c: Context) => string; counts?: Map<string, number> }
 const COOKIE = 'sesion'
 // Orígenes de la app instalada (Android y iPhone). Usan token en vez de cookie.
 const APP_ORIGINS = ['https://localhost', 'capacitor://localhost']
@@ -99,6 +100,28 @@ export function createApp(db: Db, opt: Options) {
     }
   }
 
+  // ----- Códigos por mensaje de texto -----
+  const canSendCodes = () => { if (!opt.sms && !opt.testPayments) throw new ApiError(503, 'Por ahora no podemos enviar códigos. Intenta más tarde.') }
+  /** Guarda lo que se quiere hacer y manda el código al teléfono. Sin servicio de SMS en modo de prueba, lo devuelve. */
+  async function sendCode(to: string, data: object) {
+    if (!codeLimit(to)) throw new ApiError(429, 'Ya te enviamos varios códigos. Espera unos minutos.')
+    const ticket = hex(16), code = String(crypto.getRandomValues(new Uint32Array(1))[0] % 1_000_000).padStart(6, '0')
+    db.run('DELETE FROM signups WHERE expires < ?', Date.now())
+    db.run('INSERT INTO signups (ticket, data, code_hash, expires) VALUES (?,?,?,?)', ticket, JSON.stringify(data), await hashPassword(code), Date.now() + 10 * 60e3)
+    if (opt.sms) await opt.sms(to, `Tu código de Gms4All es ${code}. Vence en 10 minutos.`).catch(e => { console.error(e); throw new ApiError(503, 'No pudimos enviar el código. Intenta de nuevo.') })
+    return { ticket, to, ...(!opt.sms && { test_code: code }) }
+  }
+  /** Comprueba el código y entrega lo guardado. Sirve una sola vez. */
+  async function takeCode(b: Record<string, unknown>, mine: (data: any) => boolean) {
+    const ticket = String(b.ticket ?? ''), row = db.get('SELECT * FROM signups WHERE ticket = ?', ticket)
+    const data = row && JSON.parse(row.data)
+    if (!row || !mine(data) || row.expires < Date.now() || row.tries >= 5) throw new ApiError(410, 'El código venció. Pide uno nuevo.')
+    db.run('UPDATE signups SET tries = tries + 1 WHERE ticket = ?', ticket)
+    if (!await checkPassword(String(b.code ?? '').trim().slice(0, 12), row.code_hash)) throw bad('El código no coincide')
+    db.run('DELETE FROM signups WHERE ticket = ?', ticket)
+    return data
+  }
+
   // ----- Cuenta -----
   app.get('/api/me', c => {
     const me = c.get('me')
@@ -112,34 +135,18 @@ export function createApp(db: Db, opt: Options) {
     const phone = phoneOf(b)
     const name = text(b, 'name', 'Nombre', 40, 2), region = text(b, 'region', 'Región', 60), comuna = text(b, 'comuna', 'Comuna', 60)
     if (typeof b.password !== 'string' || b.password.length < 8 || b.password.length > 200) throw bad('La contraseña necesita al menos 8 caracteres')
-    const channels = opt.codes?.channels ?? (opt.testPayments ? ['sms', 'email'] as const : [])
-    if (!channels.length) throw new ApiError(503, 'Por ahora no podemos enviar el código de registro. Intenta más tarde.')
-    const channel = b.channel === undefined ? channels[0] : oneOf(b, 'channel', 'dónde recibir el código', [...channels])
-    const to = channel === 'sms' ? phone : email
+    canSendCodes()
     if (!signupLimit(ip(c))) throw new ApiError(429, 'Demasiadas cuentas nuevas desde tu conexión. Intenta más tarde.')
     const hash = await hashPassword(b.password)
     if (db.get('SELECT 1 FROM users WHERE email = ?', email)) throw new ApiError(409, 'Ya existe una cuenta con ese correo')
-    if (!codeLimit(to)) throw new ApiError(429, 'Ya te enviamos varios códigos. Espera unos minutos.')
-    // La cuenta se crea solo cuando vuelve el código: hasta entonces queda aparte.
-    const ticket = hex(16), code = String(crypto.getRandomValues(new Uint32Array(1))[0] % 1_000_000).padStart(6, '0')
-    db.run('DELETE FROM signups WHERE expires < ?', Date.now())
-    db.run('INSERT INTO signups (ticket, data, code_hash, expires) VALUES (?,?,?,?)', ticket, JSON.stringify({ email, password: hash, name, phone, region, comuna }), await hashPassword(code), Date.now() + 10 * 60e3)
-    if (opt.codes) await opt.codes.send(channel, to, code).catch(e => { console.error(e); throw new ApiError(503, 'No pudimos enviar el código. Intenta de nuevo.') })
-    return c.json({ ticket, channel, to, ...(!opt.codes && { test_code: code }) })
+    return c.json(await sendCode(phone, { email, password: hash, name, phone, region, comuna }))
   })
   app.post('/api/register/verify', async c => {
-    const b = await body(c)
-    const ticket = String(b.ticket ?? ''), row = db.get('SELECT * FROM signups WHERE ticket = ?', ticket)
-    if (!row || row.expires < Date.now() || row.tries >= 5) throw new ApiError(410, 'El código venció. Pide uno nuevo.')
-    db.run('UPDATE signups SET tries = tries + 1 WHERE ticket = ?', ticket)
-    if (!await checkPassword(String(b.code ?? '').trim().slice(0, 12), row.code_hash)) throw bad('El código no coincide')
-    const u = JSON.parse(row.data)
+    const u = await takeCode(await body(c), data => !data.user)
     if (db.get('SELECT 1 FROM users WHERE email = ?', u.email)) throw new ApiError(409, 'Ya existe una cuenta con ese correo')
-    db.run('DELETE FROM signups WHERE ticket = ?', ticket)
     const state = admins.getSettings(db).approve ? 'pendiente' : 'activo'
     return start(c, db.insert('INSERT INTO users (email, password, name, phone, region, comuna, created_at, state) VALUES (?,?,?,?,?,?,?,?)', u.email, u.password, u.name, u.phone, u.region, u.comuna, Date.now(), state))
   })
-  app.get('/api/register/channels', c => c.json(opt.codes?.channels ?? (opt.testPayments ? ['sms', 'email'] : [])))
   app.post('/api/login', async c => {
     const b = await body(c)
     const email = String(b.email ?? '').trim().toLowerCase()
@@ -151,8 +158,32 @@ export function createApp(db: Db, opt: Options) {
   app.post('/api/logout', c => { endSession(db, tokenOf(c)); deleteCookie(c, COOKIE, { path: '/' }); return c.json({ ok: true }) })
   app.patch('/api/me', async c => {
     const me = auth(c), b = await body(c)
-    db.run('UPDATE users SET name = ?, phone = ?, region = ?, comuna = ?, bio = ? WHERE id = ?',
-      text(b, 'name', 'Nombre', 40, 2), phoneOf(b), text(b, 'region', 'Región', 60), text(b, 'comuna', 'Comuna', 60), text(b, 'bio', 'Tus gustos', 800), me)
+    if (b.phone !== undefined && phoneOf(b) !== db.get('SELECT phone FROM users WHERE id = ?', me)!.phone) throw new ApiError(409, 'El teléfono se cambia con un código, en “Cambiar teléfono”')
+    db.run('UPDATE users SET name = ?, region = ?, comuna = ?, bio = ? WHERE id = ?',
+      text(b, 'name', 'Nombre', 40, 2), text(b, 'region', 'Región', 60), text(b, 'comuna', 'Comuna', 60), text(b, 'bio', 'Tus gustos', 800), me)
+    return c.json({ ok: true })
+  })
+  // Cambiar el teléfono pide la contraseña y un código en el número nuevo; queda registrado y se avisa.
+  app.post('/api/me/phone', async c => {
+    const me = auth(c), b = await body(c), u = db.get('SELECT email, password, phone FROM users WHERE id = ?', me)!
+    canSendCodes()
+    const phone = phoneOf(b)
+    if (phone === u.phone) throw bad('Ese ya es tu número')
+    if (!loginLimit(`${ip(c)} ${u.email}`)) throw new ApiError(429, 'Demasiados intentos. Espera 15 minutos.')
+    if (!await checkPassword(String(b.password ?? '').slice(0, 200), u.password)) throw bad('La contraseña no es correcta')
+    return c.json(await sendCode(phone, { user: me, phone }))
+  })
+  app.post('/api/me/phone/verify', async c => {
+    const me = auth(c), { phone } = await takeCode(await body(c), data => data.user === me)
+    const u = db.get('SELECT name, phone FROM users WHERE id = ?', me)!
+    db.tx(() => {
+      db.run('UPDATE users SET phone = ? WHERE id = ?', phone, me)
+      db.run('INSERT INTO phone_changes (user_id, old_phone, new_phone, created_at) VALUES (?,?,?,?)', me, u.phone, phone, Date.now())
+      notify(db, me, null, 'Cambiaste tu teléfono', 'Si no fuiste tú, escríbenos desde Ayuda.')
+      queueMessages(db, me, { name: u.name, subject: 'Cambió el teléfono de tu cuenta (Gms4All)', link: '/ayuda', body: `El teléfono de tu cuenta ahora termina en ${phone.slice(-4)}. Si no fuiste tú, escríbenos desde Ayuda.` }, 'email')
+      for (const a of db.all('SELECT id FROM users WHERE admin = 1')) notify(db, a.id, null, `${u.name} cambió su teléfono`, `De ${u.phone} a ${phone}`)
+    })
+    opt.sms?.(u.phone, 'Gms4All: cambiaron el teléfono de tu cuenta. Si no fuiste tú, escríbenos desde Ayuda.').catch(e => console.error(e))
     return c.json({ ok: true })
   })
   app.post('/api/wishes', async c => {
