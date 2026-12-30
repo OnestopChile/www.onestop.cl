@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { net, COMPLETE, CONDITION, ago, api, deals, place, useApi, useSession, type Listing, type Profile } from '../lib.ts'
-import { Cover, Empty, Err, Loading, Stars, Terms } from '../ui.tsx'
+import { Cover, Empty, Err, Loading, Stars, Terms, ask } from '../ui.tsx'
 import { Wishes } from './Profile.tsx'
 
 export function ListingPage() {
@@ -11,7 +11,7 @@ export function ListingPage() {
   if (!l) return error ? <Empty title={error}><Link className="btn" to="/">Explorar</Link></Empty> : <Loading />
   const mine = me?.id === l.user_id, p = platform(l.platform)
   const status = async (s: string) => {
-    if (s === 'removed' && !confirm('¿Eliminar esta publicación? No se puede deshacer.')) return
+    if (s === 'removed' && !await ask('¿Eliminar esta publicación? No se puede deshacer.', 'Eliminar')) return
     try { await api(`/listings/${l.id}/status`, 'POST', { status: s }); s === 'removed' ? nav('/perfil', { replace: true }) : reload() } catch (e) { setErr((e as Error).message) }
   }
   return <article className="listing">

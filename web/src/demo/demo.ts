@@ -2,32 +2,40 @@
 import sqlite3Init from '@sqlite.org/sqlite-wasm'
 import { createApp } from '../../../server/app.ts'
 import { seedDemo } from '../../../server/demo-data.ts'
-import { attach, type RawDb } from '../../../server/store.ts'
-import { net, setToken } from '../lib.ts'
+import { attach, importCatalog, type RawDb } from '../../../server/store.ts'
+import { IS_EMBED, net, setToken } from '../lib.ts'
 
 async function openMemory(): Promise<RawDb> {
-  const [sqlite3, bytes] = await Promise.all([sqlite3Init(), (async () => {
+  const [sqlite3, bytes] = await Promise.all([sqlite3Init(), IS_EMBED ? null : (async () => {
     const r = await fetch('/catalogo.bin')
     return new Uint8Array(await new Response(r.body!.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer())
   })()])
   const { capi, wasm } = sqlite3
   const db = new sqlite3.oo1.DB(':memory:')
-  const p = wasm.allocFromTypedArray(bytes)
-  db.checkRc(capi.sqlite3_deserialize(db.pointer!, 'main', p, bytes.byteLength, bytes.byteLength,
+  if (bytes) db.checkRc(capi.sqlite3_deserialize(db.pointer!, 'main', wasm.allocFromTypedArray(bytes), bytes.byteLength, bytes.byteLength,
     capi.SQLITE_DESERIALIZE_FREEONCLOSE | capi.SQLITE_DESERIALIZE_RESIZEABLE))
   const args = (a: any[]) => !a.length ? undefined : typeof a[0] === 'object' && a[0] ? Object.fromEntries(Object.entries(a[0]).map(([k, v]) => [`:${k}`, v])) : a
   const rows = (sql: string, a: any[]) => db.exec({ sql, bind: args(a) as any, rowMode: 'object', returnValue: 'resultRows' }) as unknown[]
   return {
     exec: sql => db.exec(sql),
-    prepare: sql => ({
-      get: (...a) => rows(sql, a)[0], all: (...a) => rows(sql, a),
-      run: (...a) => { db.exec({ sql, bind: args(a) as any }); return { lastInsertRowid: capi.sqlite3_last_insert_rowid(db.pointer!) } },
-    }),
+    prepare: sql => {
+      let stmt: ReturnType<typeof db.prepare> | undefined
+      return {
+        get: (...a) => rows(sql, a)[0], all: (...a) => rows(sql, a),
+        run: (...a) => {
+          stmt ??= db.prepare(sql)
+          const bind = args(a); if (bind) stmt.bind(bind as any)
+          try { stmt.step() } finally { stmt.reset(true) }
+          return { lastInsertRowid: capi.sqlite3_last_insert_rowid(db.pointer!) }
+        },
+      }
+    },
   }
 }
 
 export async function startDemo() {
   const db = attach(await openMemory())
+  if (IS_EMBED) { const tsv = await (await fetch('./catalogo.csv')).text(); db.tx(() => importCatalog(db, tsv)) }
   db.tx(() => seedDemo(db, 'demo'))
   const photos = new Map<string, string>()
   const app = createApp(db, {

@@ -28,15 +28,19 @@ export class HttpError extends Error {
 export const API_URL: string = import.meta.env.VITE_API_URL ?? ''
 export const IS_DEMO = import.meta.env.MODE === 'demo'
 export const IS_APP = IS_DEMO || import.meta.env.MODE === 'app'
+/** Demo compartida como enlace: corre en un marco sin historial ni almacenamiento propios. */
+export const IS_EMBED = IS_DEMO && import.meta.env.VITE_EMBED === '1'
 const TOKEN = 'gms4all.token'
-export const setToken = (t: string | null) => t ? localStorage.setItem(TOKEN, t) : localStorage.removeItem(TOKEN)
+let demoToken: string | null = null
+export const setToken = (t: string | null) => { if (IS_DEMO) demoToken = t; else if (t) localStorage.setItem(TOKEN, t); else localStorage.removeItem(TOKEN) }
+const getToken = () => IS_DEMO ? demoToken : localStorage.getItem(TOKEN)
 /** La demo reemplaza estas dos piezas para funcionar sin servidor. */
 export const net = { fetch: (path: string, init: RequestInit) => fetch(API_URL + path, init), photo: (name: string) => `${API_URL}/fotos/${name}` }
 
 export async function api<T = any>(path: string, method = 'GET', body?: unknown): Promise<T> {
   const raw = body instanceof Blob
   const headers: Record<string, string> = method === 'GET' || raw ? {} : { 'Content-Type': 'application/json' }
-  const token = IS_APP && localStorage.getItem(TOKEN)
+  const token = IS_APP && getToken()
   if (IS_APP) headers['X-App'] = '1'
   if (token) headers.Authorization = `Bearer ${token}`
   const r = await net.fetch(`/api${path}`, {

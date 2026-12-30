@@ -2,9 +2,9 @@ import '@fontsource-variable/archivo/wdth.css'
 import './style.css'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { createRoot } from 'react-dom/client'
-import { BrowserRouter, Link, NavLink, Navigate, Outlet, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
+import { BrowserRouter, MemoryRouter, Link, NavLink, Navigate, Outlet, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import { App as NativeApp } from '@capacitor/app'
-import { IS_APP, IS_DEMO, SessionCtx, api, setToken, useSession, type Me, type Platform } from './lib.ts'
+import { IS_APP, IS_DEMO, IS_EMBED, SessionCtx, api, setToken, useSession, type Me, type Platform } from './lib.ts'
 import { Empty, Icon, Loading } from './ui.tsx'
 import { Catalog } from './pages/Catalog.tsx'
 import { Explore } from './pages/Explore.tsx'
@@ -15,6 +15,8 @@ import { Publish } from './pages/Publish.tsx'
 import { CounterPage, OfferPage, TradePage, TradesPage } from './pages/Trades.tsx'
 
 const UNKNOWN: Platform = { id: '', name: 'Consola', short: '?', maker: '', year: 0, type: '', color: '#444', models: [], alias: '', games: 0 }
+
+const Router = IS_EMBED ? MemoryRouter : BrowserRouter
 
 function App() {
   const [s, set] = useState<{ me: Me | null; unread: number } | null>(null)
@@ -32,7 +34,7 @@ function App() {
   if (failed) return <Empty title="No pudimos conectar"><button className="btn" onClick={boot}>Reintentar</button></Empty>
   if (!s || !platforms) return <Loading />
   return <SessionCtx value={{ ...s, refresh, platforms, platform: id => byId.get(id) ?? UNKNOWN }}>
-    <BrowserRouter><Routes><Route element={<Shell />}>
+    <Router><Routes><Route element={<Shell />}>
       <Route index element={<Explore />} />
       <Route path="catalogo/:platform?" element={<Catalog />} />
       <Route path="p/:id" element={<ListingPage />} />
@@ -48,7 +50,7 @@ function App() {
         <Route path="perfil" element={<MyProfile />} />
       </Route>
       <Route path="*" element={<Empty title="Esta página no existe"><Link className="btn" to="/">Ir a explorar</Link></Empty>} />
-    </Route></Routes></BrowserRouter>
+    </Route></Routes></Router>
   </SessionCtx>
 }
 function Private() {

@@ -49,6 +49,17 @@ export function Empty({ title, children }: { title: string; children?: ReactNode
   return <div className="empty"><h2>{title}</h2>{children}</div>
 }
 export const Err = ({ children }: { children?: ReactNode }) => children ? <p className="error" role="alert">{children}</p> : null
+/** Pregunta sí/no dentro de la app. */
+export function ask(question: string, yes: string): Promise<boolean> {
+  return new Promise(done => {
+    const d = document.createElement('dialog'), p = document.createElement('p'), row = document.createElement('div')
+    const button = (text: string, cls: string, v: string) => { const b = document.createElement('button'); b.textContent = text; b.className = cls; b.onclick = () => d.close(v); row.append(b) }
+    p.textContent = question; row.className = 'actions'
+    button(yes, 'btn', 'yes'); button('Volver', 'btn ghost', '')
+    d.append(p, row); d.onclose = () => { d.remove(); done(d.returnValue === 'yes') }
+    document.body.append(d); d.showModal()
+  })
+}
 export const Loading = () => <p className="muted loading" role="status">Cargando…</p>
 
 export function Choice<T extends string>({ label, value, options, onChange }: { label: string; value: T | ''; options: [T, string][]; onChange: (v: T) => void }) {

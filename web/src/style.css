@@ -109,3 +109,4 @@ dl { display: grid; grid-template-columns: auto 1fr; gap: 6px 20px } dt { color:
 .demo { position: sticky; top: 0; z-index: 11; height: calc(46px + var(--sat)); background: var(--card); padding: var(--sat) 16px 0; display: flex; justify-content: space-between; align-items: center; font-size: .87rem; font-weight: 600 }
 .demo select { width: auto; min-height: 34px; padding: 3px 6px; background: var(--tag); color: var(--on-tag); border: 0; font-weight: 750 }
 .demo + .top { top: calc(46px + var(--sat)); padding-top: 0; height: 52px }
+dialog { border: 0; border-radius: 12px; background: var(--card); color: var(--ink); padding: 22px; width: min(400px, calc(100vw - 32px)); font-size: 1.05rem } dialog .actions { margin-top: 20px } dialog::backdrop { background: #0009 }

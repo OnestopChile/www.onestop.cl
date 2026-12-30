@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { CONDITION, HttpError, STATUS, ago, api, clp, place, useApi, useSession, type Listing, type Profile, type Trade, type TradeRow } from '../lib.ts'
-import { Choice, Cover, Empty, Err, Icon, Loading, Table } from '../ui.tsx'
+import { Choice, Cover, Empty, Err, Icon, Loading, Table, ask } from '../ui.tsx'
 import { Money } from './Publish.tsx'
 
 const Status = ({ t }: { t: { status: Trade['status']; my_turn: boolean } }) =>
@@ -115,11 +115,11 @@ export function TradePage() {
     {t.my_turn && <div className="actions main">
       <button className="btn cta" disabled={busy} onClick={() => act('accept', { proposal_id: p.id, ack_edited: ack })}>{ack ? 'Lo revisé, aceptar igual' : 'Aceptar trato'}</button>
       <Link className="btn" to="contraoferta">Pedir más</Link>
-      <button className="btn ghost" disabled={busy} onClick={() => confirm('¿Rechazar esta propuesta? El trato se cierra.') && act('close')}>Rechazar</button></div>}
-    {t.status === 'pending' && !t.my_turn && <div className="actions main"><Link className="btn ghost" to="contraoferta">Mejorar mi propuesta</Link><button className="btn ghost" disabled={busy} onClick={() => confirm('¿Retirar tu propuesta? El trato se cierra.') && act('close')}>Retirar</button></div>}
+      <button className="btn ghost" disabled={busy} onClick={async () => { if (await ask('¿Rechazar esta propuesta? El trato se cierra.', 'Rechazar')) act('close') }}>Rechazar</button></div>}
+    {t.status === 'pending' && !t.my_turn && <div className="actions main"><Link className="btn ghost" to="contraoferta">Mejorar mi propuesta</Link><button className="btn ghost" disabled={busy} onClick={async () => { if (await ask('¿Retirar tu propuesta? El trato se cierra.', 'Retirar')) act('close') }}>Retirar</button></div>}
     {t.status === 'accepted' && <div className="note"><b>¡Hay trato!</b> Coordinen abajo dónde juntarse o cómo enviarlo. El dinero se paga directamente entre ustedes: la app no lo procesa. Prefieran un lugar público y prueben todo antes de despedirse.
-      <div className="actions">{t.i_done ? <span>Confirmaste. Falta que {name} confirme.</span> : <button className="btn cta" disabled={busy} onClick={() => confirm('Confirma solo si ya tienes todo en tus manos.') && act('complete')}>Ya recibí lo mío</button>}
-        <button className="btn ghost" disabled={busy} onClick={() => confirm('¿Cancelar el trato? Las publicaciones vuelven a quedar disponibles.') && act('close')}>Cancelar trato</button></div></div>}
+      <div className="actions">{t.i_done ? <span>Confirmaste. Falta que {name} confirme.</span> : <button className="btn cta" disabled={busy} onClick={async () => { if (await ask('Confirma solo si ya tienes todo en tus manos.', 'Sí, lo tengo')) act('complete') }}>Ya recibí lo mío</button>}
+        <button className="btn ghost" disabled={busy} onClick={async () => { if (await ask('¿Cancelar el trato? Las publicaciones vuelven a quedar disponibles.', 'Cancelar trato')) act('close') }}>Cancelar trato</button></div></div>}
     {t.status === 'completed' && !t.i_rated && <Rate name={name} onSend={b => act('rating', b)} />}
     <section><h2>Conversación</h2><ol className="feed">{feed.map(f => 'p' in f && f.p
       ? <li key={f.k} className="ev"><b>{f.p.author_id === me!.id ? 'Tú' : name}</b> {f.n === 0 ? (f.p.author_id === me!.id ? 'hiciste' : 'hizo') + ' la primera oferta' : (f.p.author_id === me!.id ? 'enviaste' : 'envió') + ' una nueva propuesta'}: {summary(f.p, me!.id)}{f.p.message && f.p !== p && <> “{f.p.message}”</>} <small>{ago(f.at)}</small></li>

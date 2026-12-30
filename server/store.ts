@@ -1,4 +1,6 @@
 // Esquema y acceso a datos. Sin dependencias de Node: la demo lo usa dentro del teléfono con SQLite en WebAssembly.
+import { searchable } from './text.ts'
+
 type Value = string | number | bigint | null
 export type RawDb = {
   exec(sql: string): unknown
@@ -81,4 +83,14 @@ export function attach(raw: RawDb) {
       finally { depth-- }
     },
   }
+}
+
+export function importCatalog(db: Db, tsv: string) {
+  const up = db.raw.prepare(`INSERT INTO games (id, platform, title, norm, year, pop) VALUES (?,?,?,?,?,?)
+    ON CONFLICT(id) DO UPDATE SET title = excluded.title, norm = excluded.norm, year = excluded.year, pop = excluded.pop`)
+  for (const line of tsv.split('\n')) {
+    const [id, platform, title, year, pop] = line.split('\t')
+    if (title) up.run(id, platform, title, searchable(title), year ? +year : null, +pop)
+  }
+  db.raw.exec(`INSERT INTO games_fts(games_fts) VALUES ('rebuild')`)
 }
