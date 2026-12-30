@@ -4,9 +4,13 @@
   --sat: var(--safe-area-inset-top, env(safe-area-inset-top, 0px)); --sab: var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px));
   color-scheme: light;
 }
-@media (prefers-color-scheme: dark) { :root {
+@media (prefers-color-scheme: dark) { :root:not([data-look=light]) {
   --bg: #12151c; --card: #1c212b; --ink: #f1f3f6; --mute: #a3acba; --line: #343b48; --btn: #f1f3f6; --on-btn: #12151c;
   --bad: #ff8a80; --good: #7fdcae; --hit: #183527; --note: #36300f; color-scheme: dark } }
+/* El ambiente de prueba fuerza la apariencia; repite los colores de arriba. */
+:root[data-look=dark] {
+  --bg: #12151c; --card: #1c212b; --ink: #f1f3f6; --mute: #a3acba; --line: #343b48; --btn: #f1f3f6; --on-btn: #12151c;
+  --bad: #ff8a80; --good: #7fdcae; --hit: #183527; --note: #36300f; color-scheme: dark }
 * { box-sizing: border-box }
 body { margin: 0; background: var(--bg); color: var(--ink); font: 400 16px/1.5 'Archivo Variable', system-ui, sans-serif; -webkit-text-size-adjust: 100% }
 h1, h2, h3, h4, p, ul, ol, dl, dd, fieldset { margin: 0; padding: 0 }

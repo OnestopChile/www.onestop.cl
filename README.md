@@ -35,7 +35,7 @@ npm run typecheck
 | Versión | Comando | Qué es |
 | --- | --- | --- |
 | Demo Android | `npm run android:demo` | APK que funciona sin servidor, con datos de ejemplo que se reinician al cerrarla |
-| Demo como enlace | `npm run build:enlace` | La misma demo para abrir en cualquier navegador, incluido iPhone (`dist-enlace/`) |
+| Ambiente de prueba | `npm run build:enlace` | Página con dos teléfonos conectados entre sí, para abrir en cualquier navegador; en un celular muestra la app a pantalla completa (`dist-enlace/`) |
 | Android real | `VITE_API_URL=https://tu-servidor npm run android:release` | Archivo AAB para Google Play |
 | iPhone | `VITE_API_URL=https://tu-servidor npm run build:app && npx cap open ios` | Se compila en Xcode, en un Mac |
 

@@ -3,7 +3,7 @@ import sqlite3Init from '@sqlite.org/sqlite-wasm'
 import { createApp } from '../../../server/app.ts'
 import { seedDemo } from '../../../server/demo-data.ts'
 import { attach, importCatalog, type RawDb } from '../../../server/store.ts'
-import { IS_EMBED, net, setToken } from '../lib.ts'
+import { CHANGED, IS_EMBED, net, setToken } from '../lib.ts'
 
 async function openMemory(): Promise<RawDb> {
   const [sqlite3, bytes] = await Promise.all([sqlite3Init(), IS_EMBED ? null : (async () => {
@@ -33,7 +33,8 @@ async function openMemory(): Promise<RawDb> {
   }
 }
 
-export async function startDemo() {
+type Server = { fetch: (path: string, init: RequestInit, headers: Headers) => Promise<Response>; photo: (name: string) => string }
+async function createServer(): Promise<Server> {
   const db = attach(await openMemory())
   if (IS_EMBED) { const tsv = await (await fetch('./catalogo.csv')).text(); db.tx(() => importCatalog(db, tsv)) }
   db.tx(() => seedDemo(db, 'demo'))
@@ -42,13 +43,27 @@ export async function startDemo() {
     secureCookies: false,
     photos: { has: n => photos.has(n), read: async () => null, save: async (n, d) => { photos.set(n, URL.createObjectURL(new Blob([d]))) } },
   })
-  setToken('1')
-  net.photo = name => photos.get(name) ?? ''
+  return {
+    photo: name => photos.get(name) ?? '',
+    fetch: async (path, init, headers) => {
+      // Un Request real descarta content-length: Hono solo necesita estos campos.
+      const req = new Request(`http://demo${path}`, init)
+      return app.fetch(new Proxy(req, { get: (t, k) => { if (k === 'headers') return headers; const v = Reflect.get(t, k, t); return typeof v === 'function' ? v.bind(t) : v } }))
+    },
+  }
+}
+
+export async function startDemo() {
+  // En el ambiente de prueba los dos teléfonos son marcos de una misma página y comparten un solo servidor.
+  const stage = IS_EMBED ? window.parent as Window & { gms4all?: Promise<Server> } : null
+  const server = await (stage ? stage.gms4all ??= createServer() : createServer())
+  setToken(stage && /^[123]$/.test(window.name) ? window.name : '1')
+  net.photo = server.photo
   net.fetch = async (path, init) => {
     const headers = new Headers(init.headers)
     if (init.body instanceof Blob) headers.set('content-length', String(init.body.size))
-    // Un Request real descarta content-length: Hono solo necesita estos campos.
-    const req = new Request(`http://demo${path}`, init)
-    return app.fetch(new Proxy(req, { get: (t, k) => { if (k === 'headers') return headers; const v = Reflect.get(t, k, t); return typeof v === 'function' ? v.bind(t) : v } }))
+    const r = await server.fetch(path, init, headers)
+    if (stage && init.method !== 'GET' && r.ok) for (let i = 0; i < stage.length; i++) if (stage[i] !== window) stage[i].dispatchEvent(new Event(CHANGED))
+    return r
   }
 }

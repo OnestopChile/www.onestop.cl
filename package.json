@@ -16,7 +16,7 @@
     "seed:demo": "node scripts/seed-demo.ts",
     "build:app": "vite build --mode app && cap sync",
     "build:demo": "vite build --mode demo && node scripts/build-demo-db.ts && cap sync",
-    "build:enlace": "VITE_EMBED=1 vite build --mode demo && gunzip -c data/catalog.tsv.gz > dist-enlace/catalogo.csv",
+    "build:enlace": "VITE_EMBED=1 vite build --mode demo && node scripts/build-enlace.ts",
     "android:demo": "npm run build:demo && cd android && ./gradlew assembleDemoDebug",
     "android:release": "npm run build:app && cd android && ./gradlew bundleProdRelease"
   },

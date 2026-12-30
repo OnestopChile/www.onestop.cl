@@ -30,6 +30,17 @@ export const IS_DEMO = import.meta.env.MODE === 'demo'
 export const IS_APP = IS_DEMO || import.meta.env.MODE === 'app'
 /** Demo compartida como enlace: corre en un marco sin historial ni almacenamiento propios. */
 export const IS_EMBED = IS_DEMO && import.meta.env.VITE_EMBED === '1'
+export const CHANGED = 'gms4all:cambio'
+/** En el ambiente de prueba, avisa al instante lo que hizo el otro teléfono. */
+export function useRemoteChange(fn: () => unknown) {
+  const last = useRef(fn)
+  last.current = fn
+  useEffect(() => {
+    if (!IS_EMBED) return
+    const on = () => { last.current() }
+    addEventListener(CHANGED, on); return () => removeEventListener(CHANGED, on)
+  }, [])
+}
 const TOKEN = 'gms4all.token'
 let demoToken: string | null = null
 export const setToken = (t: string | null) => { if (IS_DEMO) demoToken = t; else if (t) localStorage.setItem(TOKEN, t); else localStorage.removeItem(TOKEN) }

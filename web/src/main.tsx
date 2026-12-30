@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { BrowserRouter, MemoryRouter, Link, NavLink, Navigate, Outlet, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import { App as NativeApp } from '@capacitor/app'
-import { IS_APP, IS_DEMO, IS_EMBED, SessionCtx, api, setToken, useSession, type Me, type Platform } from './lib.ts'
+import { IS_APP, IS_DEMO, IS_EMBED, SessionCtx, api, setToken, useRemoteChange, useSession, type Me, type Platform } from './lib.ts'
 import { Empty, Icon, Loading } from './ui.tsx'
 import { Catalog } from './pages/Catalog.tsx'
 import { Explore } from './pages/Explore.tsx'
@@ -30,6 +30,7 @@ function App() {
     const t = setInterval(tick, 30_000); document.addEventListener('visibilitychange', tick)
     return () => { clearInterval(t); document.removeEventListener('visibilitychange', tick) }
   }, [refresh])
+  useRemoteChange(() => refresh().catch(() => {}))
   const byId = useMemo(() => new Map(platforms?.map(p => [p.id, p])), [platforms])
   if (failed) return <Empty title="No pudimos conectar"><button className="btn" onClick={boot}>Reintentar</button></Empty>
   if (!s || !platforms) return <Loading />

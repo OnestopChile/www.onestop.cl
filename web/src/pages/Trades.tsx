@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
-import { CONDITION, HttpError, STATUS, ago, api, clp, place, useApi, useSession, type Listing, type Profile, type Trade, type TradeRow } from '../lib.ts'
+import { CONDITION, HttpError, STATUS, ago, api, clp, place, useApi, useRemoteChange, useSession, type Listing, type Profile, type Trade, type TradeRow } from '../lib.ts'
 import { Choice, Cover, Empty, Err, Icon, Loading, Table, ask } from '../ui.tsx'
 import { Money } from './Publish.tsx'
 
@@ -94,6 +94,7 @@ export function TradePage() {
   const [err, setErr] = useState(''), [ack, setAck] = useState(false), [busy, setBusy] = useState(false), [text, setText] = useState('')
   const end = useRef<HTMLDivElement>(null)
   useEffect(() => { const i = setInterval(() => { if (!document.hidden) reload() }, 8000); return () => clearInterval(i) }, [reload])
+  useRemoteChange(reload)
   useEffect(() => { if (t) refresh().catch(() => {}) }, [t?.messages.length, t?.proposals.length])
   if (!t) return error ? <Empty title={error}><Link className="btn" to="/tratos">Mis tratos</Link></Empty> : <Loading />
   const p = t.proposals.at(-1)!, name = t.other.name

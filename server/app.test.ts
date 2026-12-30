@@ -5,7 +5,9 @@ import { join } from 'node:path'
 import { test } from 'node:test'
 import { createApp } from './app.ts'
 import { openDb } from './db.ts'
+import { seedDemo } from './demo-data.ts'
 import { diskPhotos } from './photos.ts'
+import { listTrades } from './trades.ts'
 
 const dir = mkdtempSync(join(tmpdir(), 'gms4all-'))
 const file = join(dir, 'c.tsv')
@@ -183,4 +185,12 @@ test('fotos: solo imágenes reales', async () => {
   const { name } = await (await up(jpg)).json() as any
   assert.match(name, /\.jpg$/)
   assert.deepEqual(new Uint8Array(await (await app.request(`http://x/fotos/${name}`)).arrayBuffer()), jpg)
+})
+
+test('avisa una respuesta aunque llegue en el mismo milisegundo', t => {
+  t.mock.timers.enable({ apis: ['Date'], now: 1e12 })
+  const db = openDb(':memory:', 'data/catalog.tsv.gz')
+  seedDemo(db, 'x')
+  assert.equal(listTrades(db, 1)[0].unread, true)
+  assert.equal(listTrades(db, 2)[0].unread, false)
 })

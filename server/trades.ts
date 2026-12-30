@@ -17,7 +17,9 @@ const proposalItems = (db: Db, proposalId: number) =>
   db.all('SELECT l.id, l.user_id, l.status, l.title, l.updated_at FROM proposal_items i JOIN listings l ON l.id = i.listing_id WHERE i.proposal_id = ?', proposalId)
 
 function touch(db: Db, t: Trade, actor: number) {
-  const role = t.owner_id === actor ? 'owner' : 'proposer', now = Date.now()
+  const role = t.owner_id === actor ? 'owner' : 'proposer', other = role === 'owner' ? 'proposer' : 'owner'
+  // Siempre posterior a la última lectura del otro, aunque caiga en el mismo milisegundo.
+  const now = Math.max(Date.now(), (db.get(`SELECT ${other}_read_at AS t FROM trades WHERE id = ?`, t.id)?.t ?? 0) + 1)
   db.run(`UPDATE trades SET last_actor = ?, last_at = ?, ${role}_read_at = ? WHERE id = ?`, actor, now, now, t.id)
 }
 function event(db: Db, t: Trade, actor: number, body: string) {
@@ -156,7 +158,7 @@ function present(db: Db, p: any) {
 }
 export function getTrade(db: Db, me: number, id: number) {
   const { t, role, other } = load(db, me, id)
-  db.run(`UPDATE trades SET ${role}_read_at = ? WHERE id = ?`, Date.now(), id)
+  db.run(`UPDATE trades SET ${role}_read_at = max(?, last_at) WHERE id = ?`, Date.now(), id)
   const proposals = db.all('SELECT * FROM proposals WHERE trade_id = ? ORDER BY id', id).map(p => present(db, p))
   return {
     id, status: t.status, role, listing_id: t.listing_id, proposals,

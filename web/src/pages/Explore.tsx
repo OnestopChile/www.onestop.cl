@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
-import { REGIONS, api, useDebounced, useSession, type Listing } from '../lib.ts'
+import { REGIONS, api, useDebounced, useRemoteChange, useSession, type Listing } from '../lib.ts'
 import { Empty, Err, Grid, Icon, Loading } from '../ui.tsx'
 
 const FILTERS = ['q', 'platform', 'kind', 'region', 'accepts', 'match']
@@ -13,12 +13,14 @@ export function Explore() {
   useEffect(() => { if (dq.trim() !== (params.get('q') ?? '')) put('q', dq.trim()) }, [dq])
   const query = new URLSearchParams(FILTERS.flatMap(k => params.get(k) ? [[k, params.get(k)!]] : [])).toString()
   const [s, set] = useState<{ query: string | null; items: Listing[]; more: boolean; error?: string }>({ query: null, items: [], more: false })
+  const [tick, setTick] = useState(0)
+  useRemoteChange(() => setTick(n => n + 1))
   const load = (before?: number) => api<Listing[]>(`/listings?${query}${before ? `&before=${before}` : ''}`)
   useEffect(() => {
     let live = true
     load().then(items => live && set({ query, items, more: items.length === 24 }), e => live && set({ query, items: [], more: false, error: e.message }))
     return () => { live = false }
-  }, [query, me?.id])
+  }, [query, me?.id, tick])
   const more = async () => { const next = await load(s.items.at(-1)!.id).catch(() => null); if (next) set(c => c.query === query ? { query, items: [...c.items, ...next], more: next.length === 24 } : c) }
   const sel = (k: string, label: string, all: string, opts: [string, string][]) =>
     <select aria-label={label} className={params.get(k) ? 'on' : ''} value={params.get(k) ?? ''} onChange={e => put(k, e.target.value)}><option value="">{all}</option>{opts.map(([v, t]) => <option key={v} value={v}>{t}</option>)}</select>
