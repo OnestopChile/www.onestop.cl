@@ -16,7 +16,7 @@ export function requireAdmin(db: Db, me: number) {
 }
 const meta = (db: Db, key: string) => { const r = db.get('SELECT value FROM meta WHERE key = ?', key); return r ? JSON.parse(r.value) : null }
 const setMeta = (db: Db, key: string, v: unknown) => db.run('INSERT OR REPLACE INTO meta (key, value) VALUES (?,?)', key, JSON.stringify(v))
-const log = (db: Db, me: number, action: string) => db.run('INSERT INTO admin_log (admin_id, action, created_at) VALUES (?,?,?)', me, action.slice(0, 200), Date.now())
+export const log = (db: Db, me: number, action: string) => db.run('INSERT INTO admin_log (admin_id, action, created_at) VALUES (?,?,?)', me, action.slice(0, 200), Date.now())
 
 export type Settings = { approve: boolean; review: boolean; holidays: string[]; support: string; premium: Plan }
 export const getSettings = (db: Db): Settings => ({ approve: false, review: true, support: '', holidays: HOLIDAYS, ...meta(db, 'settings'), premium: getPlan(db) })

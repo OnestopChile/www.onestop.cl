@@ -31,6 +31,7 @@ export function searchGames(db: Db, q: string, platform: string, limit: number, 
 
 const COLS = `l.id, l.user_id, l.kind, l.platform, l.game_id, l.title, l.condition, l.completeness, l.description, l.wants,
   l.accepts_trade, l.accepts_money, l.price, l.plan, l.delivery, l.photos, l.status, l.created_at, l.updated_at, g.year,
+  (SELECT file FROM game_covers c WHERE c.game_id = l.game_id) AS cover,
   u.name AS user_name, u.region, u.comuna, u.premium_until > unixepoch() * 1000 AS premium`
 const FROM = 'FROM listings l JOIN users u ON u.id = l.user_id LEFT JOIN games g ON g.id = l.game_id'
 /** Cuándo la publicación `l` es lo que pide el deseo `w`. */

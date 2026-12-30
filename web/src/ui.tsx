@@ -17,9 +17,9 @@ export const Icon = ({ n, s = 22 }: { n: keyof typeof PATHS; s?: number }) =>
   <svg width={s} height={s} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" aria-hidden="true"><path d={PATHS[n]} /></svg>
 
 /** Imagen de un juego o consola: la foto del dueño o, si no hay, una ilustración propia. */
-export function Cover({ l, size = 'sm' }: { l: { platform: string; title: string; kind: Kind; photos?: string[] }; size?: 'sm' | 'lg' }) {
-  const p = useSession().platform(l.platform)
-  return <span className={`cover ${size}`}>{l.photos?.[0] ? <img src={net.photo(l.photos[0])} alt="" loading="lazy" /> : l.kind === 'console' ? <ConsoleArt {...p} /> : l.kind === 'accessory' ? <AccessoryArt color={p.color} title={l.title} /> : <GameArt title={l.title} />}</span>
+export function Cover({ l, size = 'sm' }: { l: { platform: string; title: string; kind: Kind; photos?: string[]; cover?: string | null }; size?: 'sm' | 'lg' }) {
+  const p = useSession().platform(l.platform), image = l.photos?.[0] ?? l.cover
+  return <span className={`cover ${size}`}>{image ? <img src={net.photo(image)} alt="" loading="lazy" /> : l.kind === 'console' ? <ConsoleArt {...p} /> : l.kind === 'accessory' ? <AccessoryArt color={p.color} title={l.title} /> : <GameArt title={l.title} />}</span>
 }
 export const Price = ({ n }: { n: number }) => <b className="price">{clp(n)}</b>
 

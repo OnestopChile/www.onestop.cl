@@ -1,3 +1,4 @@
+import * as covers from './covers.ts'
 import { ACCESSORIES } from './kinds.ts'
 import { searchable } from './text.ts'
 import * as premium from './premium.ts'
@@ -319,6 +320,16 @@ export function createApp(db: Db, opt: Options) {
   // ----- Administración -----
   const admin = (c: Context<Env>) => { const me = auth(c); admins.requireAdmin(db, me); return me }
   app.get('/api/admin', c => { admin(c); return c.json(admins.overview(db)) })
+  app.get('/api/admin/covers', c => { admin(c); return c.json(covers.coverList(db, (c.req.query('q') ?? '').slice(0, 60))) })
+  app.put('/api/admin/covers/:game', async c => {
+    const me = admin(c), name = String((await body(c)).name ?? ''), game = db.get('SELECT id, title FROM games WHERE id = ?', c.req.param('game'))
+    if (!game) throw new ApiError(404, 'Juego no encontrado')
+    if (name && !opt.photos.has(name)) throw bad('Sube la imagen de nuevo')
+    if (name) covers.setCover(db, String(game.id), name, 'admin')
+    else db.run('DELETE FROM game_covers WHERE game_id = ?', game.id)
+    admins.log(db, me, `${name ? 'Cambió' : 'Quitó'} la carátula de ${game.title}`)
+    return c.json({ ok: true })
+  })
   app.get('/api/admin/users', c => { admin(c); return c.json(admins.users(db, (c.req.query('q') ?? '').slice(0, 60))) })
   app.get('/api/admin/listings', c => { admin(c); return c.json(admins.listings(db, (c.req.query('q') ?? '').slice(0, 60))) })
   const change = (method: 'post' | 'put', path: string, fn: (me: number, c: Context<Env>, b: Record<string, unknown>) => void) =>

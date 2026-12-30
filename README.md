@@ -95,6 +95,7 @@ Series posteriores a 2023 dependen de la lista manual; muchos juegos retro no ti
 - **Correo y WhatsApp:** salen de una bandeja propia. Para enviarlos hay que definir `APP_URL`, y `RESEND_API_KEY` + `MAIL_FROM` (correo) o `WHATSAPP_TOKEN` + `WHATSAPP_PHONE_ID` + `WHATSAPP_TEMPLATE` (WhatsApp, plantilla aprobada por Meta). Sin eso quedan pendientes.
 - **Registro con código:** la cuenta se crea al escribir un código de 6 números enviado por SMS (`TWILIO_SID`, `TWILIO_TOKEN`, `TWILIO_FROM`) o correo (`RESEND_API_KEY`, `MAIL_FROM`). En producción sin ninguno, no se pueden crear cuentas.
 - **Pagos:** nada se libera sin aprobación de administración (se puede desactivar en Transacciones).
+- **Carátulas:** `IGDB_CLIENT_ID=… IGDB_CLIENT_SECRET=… npm run covers` trae las que faltan de PS5, Xbox Series y Switch (claves gratis en dev.twitch.tv; el uso comercial requiere acuerdo con IGDB y las imágenes son de cada editora). En Panel → Carátulas se pueden subir, cambiar o quitar. La foto de quien publica tiene prioridad.
 - **Inicio:** vitrina de carátulas (o lista compacta) que sigue cargando al bajar, con destacados entre medio; la ficha muestra a quien publica y más publicaciones de la misma consola.
 - **Respaldo (`/respaldo`):** explica cómo se protege un trato; solo menciona la revisión de pagos si está activada en el panel.
 - **Lista de deseos (`/lista`):** juegos, consolas, accesorios y búsquedas difíciles de encontrar.

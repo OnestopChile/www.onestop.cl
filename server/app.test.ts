@@ -1,3 +1,4 @@
+import { importCovers } from './covers.ts'
 import { attach } from './store.ts'
 import { DatabaseSync } from 'node:sqlite'
 import assert from 'node:assert/strict'
@@ -752,4 +753,28 @@ test('respaldo: solo promete la revisión si está activada y marca el teléfono
   assert.equal(me.verified, 1)
   db.run(`UPDATE users SET phone = '' WHERE id = ?`, me.id)
   assert.equal((await jefa('GET', `/api/users/${me.id}`)).data.verified, 0)
+})
+
+test('carátulas: se descargan las que faltan, se ven en la publicación y la administración manda', async () => {
+  const { db, users: [ana, jefa] } = await setup('ana', 'jefa')
+  db.run(`UPDATE users SET admin = 1 WHERE email = 'jefa@x.cl'`)
+  const g = db.get(`SELECT id, title, platform FROM games WHERE platform = 'ps5' ORDER BY pop DESC LIMIT 1`)!
+  const saved: string[] = []
+  const photos = { save: async (n: string) => { saved.push(n) }, read: async () => null, has: (n: string) => saved.includes(n) }
+  const fake = (async (url: string, init?: { body?: unknown }) => {
+    if (url.includes('oauth2')) return Response.json({ access_token: 't' })
+    if (url.endsWith('/platforms')) return Response.json([{ id: 167, slug: 'ps5' }])
+    if (url.endsWith('/games')) return Response.json(String(init?.body).includes('rating') ? [{ name: g.title, cover: { image_id: 'abc' } }, { name: 'No existe en el catálogo', cover: { image_id: 'x' } }] : [])
+    return new Response(new Uint8Array([0xff, 0xd8, 0xff, 1]))
+  }) as typeof fetch
+  const run = () => importCovers(db, photos, { clientId: 'a', clientSecret: 'b', fetch: fake, pause: 0 })
+  const first = await run()
+  assert.equal(first.saved, 1)
+  assert.deepEqual(first.unmatched, ['ps5: No existe en el catálogo'])
+  assert.equal((await run()).saved, 0)
+  assert.equal((await ana('GET', '/api/admin/covers')).status, 403)
+  const row = (await jefa('GET', `/api/admin/covers?q=${encodeURIComponent(String(g.title))}`)).data.find((r: any) => r.id === g.id)
+  assert.equal(row.file, saved[0])
+  assert.equal((await jefa('PUT', `/api/admin/covers/${g.id}`, { name: '' })).status, 200)
+  assert.equal(db.get('SELECT count(*) AS n FROM game_covers')!.n, 0)
 })

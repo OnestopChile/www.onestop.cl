@@ -29,7 +29,7 @@ export type Overview = {
     parts: { name: string; phone: string; pay: number; payout: number; sale: number; swap: number; deposit: number; forfeit: number; status: string }[] }[]
 }
 export type Shipment = { user_id: number; method: string; tracking: string; sent_at: number; received_at: number | null; photos: string[]; proof: string }
-export type Listing = {
+export type Listing = { cover?: string | null;
   id: number; user_id: number; kind: Kind; platform: string; game_id: string | null; title: string; condition: string; completeness: string
   description: string; wants: string; accepts_trade: boolean; accepts_money: boolean; price: number | null; plan: string; delivery: Delivery; photos: string[]
   status: 'active' | 'paused' | 'reserved' | 'traded'; created_at: number; year: number | null; user_name: string; region: string; comuna: string

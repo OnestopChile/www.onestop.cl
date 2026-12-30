@@ -13,6 +13,7 @@
     "test": "node --test server/*.test.ts",
     "typecheck": "tsc --noEmit",
     "catalog": "node scripts/build-catalog.ts",
+    "covers": "node scripts/covers.ts",
     "seed:demo": "node scripts/seed-demo.ts",
     "build:app": "vite build --mode app && cap sync",
     "build:demo": "vite build --mode demo && node scripts/build-demo-db.ts && cap sync",

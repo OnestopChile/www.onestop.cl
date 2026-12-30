@@ -2,14 +2,14 @@
 import { useState, type FormEvent } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { BUNDLED, PLACES, SLIDES, chosen, imageUrl, type Place } from '../look.ts'
-import { ago, api, clp, useApi, useRemoteChange, useSession, type AdminListing, type AdminUser, type Look, type Overview, type Rates, SOURCE, type Slide } from '../lib.ts'
+import { ago, api, clp, net, useApi, useRemoteChange, useSession, type AdminListing, type AdminUser, type Look, type Overview, type Rates, SOURCE, type Slide } from '../lib.ts'
 import { Empty, Err, Loading, PackagePhotos, ask } from '../ui.tsx'
 import { TICKET_STATE, topicName } from './Help.tsx'
 import { shrink } from './Publish.tsx'
 
 const MONEY: Record<string, string> = { due: 'Por pagar', held: 'Retenido', released: 'Liberado', refunded: 'Devuelto', void: 'Anulado' }
 const STATE: Record<string, string> = { accepted: 'En curso', completed: 'Completado', cancelled: 'Anulado' }
-const TABS = [['resumen', 'Resumen'], ['temas', 'Temas'], ['usuarios', 'Usuarios'], ['publicaciones', 'Publicaciones'], ['tratos', 'Transacciones'], ['comisiones', 'Comisiones'], ['premium', 'Premium'], ['precios', 'Precios'], ['apariencia', 'Apariencia'], ['mensajes', 'Mensajes'], ['bitacora', 'Bitácora']] as const
+const TABS = [['resumen', 'Resumen'], ['temas', 'Temas'], ['usuarios', 'Usuarios'], ['publicaciones', 'Publicaciones'], ['tratos', 'Transacciones'], ['comisiones', 'Comisiones'], ['premium', 'Premium'], ['precios', 'Precios'], ['caratulas', 'Carátulas'], ['apariencia', 'Apariencia'], ['mensajes', 'Mensajes'], ['bitacora', 'Bitácora']] as const
 type Props = { d: Overview; change: (path: string, method: string, body: object) => Promise<void> }
 
 export function AdminPage() {
@@ -39,6 +39,7 @@ export function AdminPage() {
     {tab === 'comisiones' && <><RatesForm {...p} /><Holidays {...p} /></>}
     {tab === 'premium' && <PremiumAdmin {...p} />}
     {tab === 'precios' && <Prices {...p} />}
+    {tab === 'caratulas' && <Covers />}
     {tab === 'apariencia' && <Appearance {...p} />}
     {tab === 'mensajes' && <><p className="muted small">Correos y WhatsApp automáticos. “Pendiente” significa que aún no salió; sin un servicio conectado, ninguno sale.</p>
       {d.messages.length ? <ul className="deals">{d.messages.map(m => <li key={m.id}><p><b>{m.channel === 'email' ? 'Correo' : 'WhatsApp'} a {m.name}</b><span className="muted">{m.status === 'enviado' ? 'Enviado' : m.status === 'error' ? 'Falló' : 'Pendiente'}</span></p>
@@ -221,6 +222,24 @@ function RatesForm({ d, change }: Props) {
   </form>
 }
 
+type CoverRow = { id: string; platform: string; title: string; file: string | null; source: string | null }
+function Covers() {
+  const [q, setQ] = useState(''), [error, setError] = useState(''), platform = useSession().platform
+  const { data, reload } = useApi<CoverRow[]>(`/admin/covers?q=${encodeURIComponent(q)}`)
+  const set = async (id: string, file?: File | null) => {
+    setError('')
+    try { const name = file ? (await api('/uploads', 'POST', await shrink(file))).name : ''; await api(`/admin/covers/${id}`, 'PUT', { name }); reload() } catch (e) { setError((e as Error).message) }
+  }
+  return <div className="form">
+    <p className="muted small">La foto de quien publica se muestra primero. La carátula se usa cuando no hay foto.</p>
+    <label>Buscar juego<input type="search" value={q} onChange={e => setQ(e.target.value)} placeholder="Sin buscar: los publicados sin carátula" /></label>
+    <Err>{error}</Err>
+    <ul className="looks">{data?.map(g => <li key={g.id}><div className="thumb">{g.file ? <img src={net.photo(g.file)} alt="" /> : <span className="muted small">Sin carátula</span>}</div>
+      <div><b>{g.title}</b><span className="muted small">{platform(g.platform).short}</span>
+        <span className="actions"><label className="link">{g.file ? 'Cambiar imagen' : 'Subir imagen'}<input type="file" accept="image/*" className="sr" onChange={e => { set(g.id, e.target.files?.[0]); e.target.value = '' }} /></label>
+          {g.file && <button type="button" className="link" onClick={() => set(g.id, null)}>Quitar</button>}</span></div></li>)}</ul>
+  </div>
+}
 function Appearance({ d, change }: Props) {
   const [look, set] = useState<Look>(d.look), [ok, setOk] = useState(false), [busy, setBusy] = useState(false), [error, setError] = useState('')
   const up = (x: Partial<Look>) => { setOk(false); set(c => ({ ...c, ...x })) }
