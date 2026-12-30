@@ -135,7 +135,7 @@ export function release(db: Db, t: Trade, actor: number, approved = false) {
   const paid = db.all(`SELECT user_id FROM deal_money WHERE trade_id = ? AND status = 'held'`, t.id)
   if (!paid.length) return
   if (approved || setting(db, 'review') === false) return refundMoney(db, t.id)
-  for (const m of paid) notify(db, m.user_id, t.id, 'Tu devolución está en revisión', 'Sale cuando Gms4All la apruebe.')
+  for (const m of paid) notify(db, m.user_id, t.id, 'Tu devolución está en revisión', 'Sale cuando Gmz4All la apruebe.')
   askAdmins(db, 'Hay una devolución esperando tu aprobación', t.id)
 }
 export function refundMoney(db: Db, trade: number) {
@@ -202,14 +202,14 @@ export function finish(db: Db, t: Trade, actor: number, approved = false) {
   }
   const money = db.all(`SELECT user_id FROM deal_money WHERE trade_id = ? AND status = 'held' AND (pay > 0 OR payout > 0)`, t.id)
   if (approved || !money.length || setting(db, 'review') === false) return releaseMoney(db, t.id)
-  for (const m of money) notify(db, m.user_id, t.id, 'Tu dinero está en revisión', 'Se libera cuando Gms4All lo apruebe.')
+  for (const m of money) notify(db, m.user_id, t.id, 'Tu dinero está en revisión', 'Se libera cuando Gmz4All lo apruebe.')
   askAdmins(db, 'Hay un pago esperando tu aprobación', t.id)
 }
 export function releaseMoney(db: Db, trade: number) {
   for (const m of db.all(`SELECT user_id, deposit FROM deal_money WHERE trade_id = ? AND deposit > 0 AND status = 'held'`, trade))
     notify(db, m.user_id, trade, `Te devolvimos tu garantía de ${clp(m.deposit)}`, 'El trato quedó completado.')
   for (const m of db.all(`SELECT user_id, cash_in, sale, swap, payout FROM deal_money WHERE trade_id = ? AND payout > 0 AND status = 'held'`, trade))
-    notify(db, m.user_id, trade, `Se liberó tu pago de ${clp(m.payout)}`, `${clp(m.cash_in)} menos ${clp(m.sale + m.swap)} de comisión Gms4All`)
+    notify(db, m.user_id, trade, `Se liberó tu pago de ${clp(m.payout)}`, `${clp(m.cash_in)} menos ${clp(m.sale + m.swap)} de comisión Gmz4All`)
   db.run(`UPDATE deal_money SET status = CASE status WHEN 'held' THEN 'released' ELSE 'void' END, updated_at = ? WHERE trade_id = ? AND status IN ('due','held')`, Date.now(), trade)
 }
 

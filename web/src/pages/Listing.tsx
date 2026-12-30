@@ -46,7 +46,7 @@ function Detail() {
       <Err>{err}</Err>
       {!mine && <section className="seller">
         <Link to={`/u/${l.user_id}`} className="who-sells"><span className="avatar" aria-hidden="true">{l.user_name.slice(0, 1).toUpperCase()}</span>
-          <span><b>{l.user_name}</b><small>{[place(l), l.owner.completed ? deals(l.owner.completed) : 'Nuevo en Gms4All'].filter(Boolean).join(' · ')}</small></span></Link>
+          <span><b>{l.user_name}</b><small>{[place(l), l.owner.completed ? deals(l.owner.completed) : 'Nuevo en Gmz4All'].filter(Boolean).join(' · ')}</small></span></Link>
         <p className="proofs">{!!l.owner.verified && <span className="ok-pill"><Icon n="check" s={14} />Teléfono verificado</span>}{l.owner.ratings > 0 && <Stars n={l.owner.rating} count={l.owner.ratings} />}</p>
         {l.owner.bio && <p className="pre small">{l.owner.bio}</p>}
         {l.owner.wishes.length > 0 && <details><summary>Qué anda buscando</summary><div><Wishes list={l.owner.wishes.slice(0, 8)} /></div></details>}

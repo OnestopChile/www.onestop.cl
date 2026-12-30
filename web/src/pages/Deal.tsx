@@ -42,9 +42,9 @@ export function Deal({ t, me, act, busy }: { t: Trade; me: number; act: Act; bus
         <MoneySummary m={money} />
         {money.status === 'due' && <Backing />}
         {money.status === 'due' ? <button className="btn cta" disabled={busy || !!t.dispute} onClick={async () => { if (await ask(t.test_payments ? `Pago de prueba de ${clp(money.pay)}: no se mueve dinero real.` : `¿Pagar ${clp(money.pay)}?`, 'Pagar')) act('pay') }}>Pagar {clp(money.pay)}</button>
-          : money.pay > 0 && <p><Icon n="lock" s={15} /> Tu pago quedó retenido por Gms4All.</p>}
+          : money.pay > 0 && <p><Icon n="lock" s={15} /> Tu pago quedó retenido por Gmz4All.</p>}
         {!paid && money.status !== 'due' && <p>Esperando el pago de {name}. No entregues nada todavía.</p>}
-        {paid && p.cash > 0 && <p className="muted small">El dinero se libera cuando los dos den conformidad y Gms4All lo revise.</p>}
+        {paid && p.cash > 0 && <p className="muted small">El dinero se libera cuando los dos den conformidad y Gmz4All lo revise.</p>}
         {money.deposit > 0 && <p className="muted small">{money.status === 'released' ? 'Tu garantía fue devuelta.' : 'La garantía se te devuelve al completar el trato. Si no cumples, la pierdes y tu cuenta se da de baja.'}</p>}
         {t.test_payments && <p className="muted small">Modo de prueba: no se mueve dinero real.</p>}</Step>}
       <Step n={++n} title="Entrega" done={delivered}>
@@ -83,7 +83,7 @@ export function Deal({ t, me, act, busy }: { t: Trade; me: number; act: Act; bus
     </ol>
     <Link className="btn ghost" to={`/ayuda?tema=envios&trato=${t.id}`}>Tengo un problema con este trato</Link>
     <Freight t={t} act={act} busy={busy} />
-    {!t.dispute && !t.i_done && !t.they_done && !t.shipments.some(s => s.method !== 'persona') && <button className="link" disabled={busy} onClick={async () => { if (await ask('¿Cancelar el trato? Si hay un pago retenido, se devolverá cuando Gms4All lo apruebe.', 'Cancelar trato')) act('close') }}>Cancelar trato</button>}
+    {!t.dispute && !t.i_done && !t.they_done && !t.shipments.some(s => s.method !== 'persona') && <button className="link" disabled={busy} onClick={async () => { if (await ask('¿Cancelar el trato? Si hay un pago retenido, se devolverá cuando Gmz4All lo apruebe.', 'Cancelar trato')) act('close') }}>Cancelar trato</button>}
   </section>
 }
 

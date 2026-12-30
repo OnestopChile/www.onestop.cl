@@ -91,7 +91,7 @@ export function received(db: Db, me: number, id: number) {
 function askReceiver(db: Db, trade: number, sender: number, receiver: number, title: string) {
   const name: string = db.get('SELECT name FROM users WHERE id = ?', sender)!.name
   notify(db, receiver, trade, title, 'Responde en el trato si ya lo tienes.')
-  queueMessages(db, receiver, { name, subject: `${title} (Gms4All)`, link: `/tratos/${trade}`,
+  queueMessages(db, receiver, { name, subject: `${title} (Gmz4All)`, link: `/tratos/${trade}`,
     body: `${name} subió el comprobante de entrega de tu paquete. Entra al trato y responde si lo recibiste. Tu respuesta positiva inicia el plazo de ${RELEASE_DAYS} días hábiles para informar un problema.` })
 }
 /** Quien envió por courier sube el comprobante de entrega. El plazo solo parte cuando quien recibe lo confirma. */

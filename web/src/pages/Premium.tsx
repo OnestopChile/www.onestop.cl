@@ -16,7 +16,7 @@ export function PremiumPage() {
     setBusy(false)
   }
   return <>
-    <h1>Gms4All Premium</h1>
+    <h1>Gmz4All Premium</h1>
     <p><b>{clp(plan.price)}</b> por 30 días. No se renueva solo.</p>
     <ul className="perks" data-tour="premium">
       {plan.free_shipments > 0 && <li><b>Envío gratis:</b> te devolvemos hasta {clp(plan.ship_cap)} en {plan.free_shipments} envíos cada 30 días.</li>}

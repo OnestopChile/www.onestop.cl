@@ -1,7 +1,7 @@
 <?xml version='1.0' encoding='utf-8'?>
 <resources>
-    <string name="app_name">Gms4All</string>
-    <string name="title_activity_main">Gms4All</string>
-    <string name="package_name">cl.onestop.gms4all</string>
-    <string name="custom_url_scheme">cl.onestop.gms4all</string>
+    <string name="app_name">Gmz4All</string>
+    <string name="title_activity_main">Gmz4All</string>
+    <string name="package_name">cl.onestop.gmz4all</string>
+    <string name="custom_url_scheme">cl.onestop.gmz4all</string>
 </resources>

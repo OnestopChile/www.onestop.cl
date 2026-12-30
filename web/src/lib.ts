@@ -17,7 +17,7 @@ import type { Share } from '../../server/money.ts'
 import type { Plan } from '../../server/premium.ts'
 import type { Source } from '../../server/values.ts'
 export type { Plan, Source }
-export const SOURCE: Record<Source, string> = { admin: 'precio de referencia', ejemplo: 'referencia de ejemplo', pricecharting: 'mercado de EE. UU. (PriceCharting)', ventas: 'ventas en Gms4All', publicaciones: 'lo que piden otras personas', declarado: 'sin referencia: lo declaró su dueño' }
+export const SOURCE: Record<Source, string> = { admin: 'precio de referencia', ejemplo: 'referencia de ejemplo', pricecharting: 'mercado de EE. UU. (PriceCharting)', ventas: 'ventas en Gmz4All', publicaciones: 'lo que piden otras personas', declarado: 'sin referencia: lo declaró su dueño' }
 export type Money = Share & { status: 'preview' | 'due' | 'held' | 'released' | 'refunded' | 'void' }
 export type Overview = {
   rates: Rates; settings: { approve: boolean; review: boolean; holidays: string[]; support: string; premium: Plan }; look: Look;

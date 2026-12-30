@@ -59,7 +59,7 @@ export function TicketPage() {
     <p className="muted small">{support && <>De {k.user_name} · <Phone n={k.phone} /> · </>}{TICKET_STATE[k.status]}{k.trade_id && !support && <> · <Link to={`/tratos/${k.trade_id}`}>Ver el trato</Link></>}{k.trade_id && support && ` · Trato #${k.trade_id}`}</p>
     {support && k.dispute?.status === 'accepted' && k.dispute.dispute && <div className="note warnbox"><b>El dinero está retenido</b><p>{k.dispute.dispute}</p>
       <div className="actions"><button className="btn" onClick={() => resolve('liberar')}>Liberar pago</button><button className="btn ghost" onClick={() => resolve('devolver')}>Anular y devolver</button></div></div>}
-    <ol className="thread">{k.messages.map(m => <li key={m.id} className={m.user_id === me!.id ? 'own' : ''}><b>{m.user_id === me!.id ? 'Tú' : m.support ? 'Soporte Gms4All' : m.name}</b><p className="pre">{m.body}</p><small className="muted">{ago(m.created_at)}</small></li>)}</ol>
+    <ol className="thread">{k.messages.map(m => <li key={m.id} className={m.user_id === me!.id ? 'own' : ''}><b>{m.user_id === me!.id ? 'Tú' : m.support ? 'Soporte Gmz4All' : m.name}</b><p className="pre">{m.body}</p><small className="muted">{ago(m.created_at)}</small></li>)}</ol>
     <form className="form" onSubmit={send}><label>Responder<textarea rows={3} maxLength={1500} value={text} onChange={e => setText(e.target.value)} /></label>
       <Err>{err}</Err>
       <div className="actions"><button className="btn cta" disabled={!text.trim()}>Enviar</button>

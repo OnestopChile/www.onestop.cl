@@ -51,7 +51,7 @@ function Builder({ mine, theirs, other, initial, locked, noItems, needItems, sub
     <section><h2>Dinero</h2>
       <Choice label="¿Alguien suma dinero?" value={o.cash_from ?? 'no'} options={[['no', 'Nadie'], ['me', 'Yo pago'], ['them', `${other} paga`]]} onChange={v => set({ ...o, cash_from: v === 'no' ? null : v })} />
       {o.cash_from && <Money label="Monto" value={o.cash} onChange={n => set({ ...o, cash: n ?? 0 })} />}
-      <p className="muted small">Comisión de Gms4All: en una venta, desde {pct(rates.sale)} a quien recibe el dinero; en un intercambio, {pct(rates.swap)} a cada parte sobre lo que recibe.</p>
+      <p className="muted small">Comisión de Gmz4All: en una venta, desde {pct(rates.sale)} a quien recibe el dinero; en un intercambio, {pct(rates.swap)} a cada parte sobre lo que recibe.</p>
       {needItems && <p className="muted small">{other} busca cambios: el dinero solo puede acompañar a un juego o consola.</p>}</section>
     <label>Mensaje (opcional)<textarea rows={2} maxLength={600} value={o.message} onChange={e => set({ ...o, message: e.target.value })} placeholder="Está impecable, lo jugué una vez…" /></label>
     <Err>{error}</Err>
@@ -131,8 +131,8 @@ export function TradePage() {
       <button className="btn ghost" disabled={busy} onClick={async () => { if (await ask('¿Rechazar esta propuesta? El trato se cierra.', 'Rechazar')) act('close') }}>Rechazar</button></div>}
     {t.status === 'pending' && !t.my_turn && <div className="actions main"><Link className="btn ghost" to="contraoferta">Mejorar mi propuesta</Link><button className="btn ghost" disabled={busy} onClick={async () => { if (await ask('¿Retirar tu propuesta? El trato se cierra.', 'Retirar')) act('close') }}>Retirar</button></div>}
     {t.status === 'accepted' && <Deal t={t} me={me!.id} act={act} busy={busy} />}
-    {t.status === 'completed' && <><p className="note">Trato completado.{t.money.status === 'held' && (t.money.pay > 0 || t.money.payout > 0) ? ' El dinero está en revisión: se libera cuando Gms4All lo apruebe.' : t.money.payout > 0 && ` Se te liberaron ${clp(t.money.payout)}.`}</p><MoneySummary m={t.money} /></>}
-    {t.status === 'cancelled' && t.money.pay > 0 && (t.money.status === 'held' || t.money.status === 'refunded') && <p className="note">{t.money.status === 'held' ? `Tu pago de ${clp(t.money.pay)} está en revisión: se devuelve cuando Gms4All lo apruebe.` : `Se te devolvieron ${clp(t.money.pay)}.`}</p>}
+    {t.status === 'completed' && <><p className="note">Trato completado.{t.money.status === 'held' && (t.money.pay > 0 || t.money.payout > 0) ? ' El dinero está en revisión: se libera cuando Gmz4All lo apruebe.' : t.money.payout > 0 && ` Se te liberaron ${clp(t.money.payout)}.`}</p><MoneySummary m={t.money} /></>}
+    {t.status === 'cancelled' && t.money.pay > 0 && (t.money.status === 'held' || t.money.status === 'refunded') && <p className="note">{t.money.status === 'held' ? `Tu pago de ${clp(t.money.pay)} está en revisión: se devuelve cuando Gmz4All lo apruebe.` : `Se te devolvieron ${clp(t.money.pay)}.`}</p>}
     {t.status === 'completed' && <Freight t={t} act={act} busy={busy} />}
     {t.status === 'completed' && !t.i_rated && <Rate name={name} onSend={b => act('rating', b)} />}
     <section><h2>Mensajes</h2><ol className="feed">{feed.map(f => 'p' in f && f.p

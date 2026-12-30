@@ -1,4 +1,4 @@
-# Gms4All
+# Gmz4All
 
 App para Android y iPhone (y también web) para intercambiar juegos físicos y consolas. El nombre es provisorio: está en
 `web/index.html`, `web/public/manifest.webmanifest`, `web/src/main.tsx`, `capacitor.config.ts`, `android/app/src/*/res/values/strings.xml`
@@ -45,7 +45,7 @@ npm run typecheck
 - Android necesita Java 21 y el SDK de Android 36 (`ANDROID_HOME` o `android/local.properties`).
 - Para publicar en Google Play crea una llave y `android/keystore.properties` con `storeFile`, `storePassword`, `keyAlias` y `keyPassword`.
   No se suben al repositorio. Guarda un respaldo.
-- El identificador `cl.onestop.gms4all` no se puede cambiar una vez publicada la app.
+- El identificador `cl.onestop.gmz4all` no se puede cambiar una vez publicada la app.
 - Sube `versionCode` en `android/app/build.gradle` en cada publicación.
 
 ## Servidor

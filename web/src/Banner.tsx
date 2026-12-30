@@ -14,7 +14,7 @@ export function Banner() {
     return () => clearInterval(t)
   }, [slides.length])
   const hold = (v: boolean) => () => { held.current = v }
-  return <section className="banner" aria-roledescription="carrusel" aria-label="Novedades de Gms4All">
+  return <section className="banner" aria-roledescription="carrusel" aria-label="Novedades de Gmz4All">
     <div className="track" ref={ref} onScroll={e => setOn(Math.round(e.currentTarget.scrollLeft / e.currentTarget.clientWidth))}
       onPointerEnter={hold(true)} onPointerLeave={hold(false)} onPointerDown={hold(true)} onPointerUp={hold(false)} onPointerCancel={hold(false)} onFocus={hold(true)} onBlur={hold(false)}>
       {slides.map((s, i) => {

@@ -1,5 +1,5 @@
 // Valor de mercado de cada producto. Lo decide, en este orden: el precio de referencia (puesto por administración o traído
-// de un servicio de precios), las ventas hechas en Gms4All, lo que piden otras personas y, si no hay nada, lo que declaró su dueño.
+// de un servicio de precios), las ventas hechas en Gmz4All, lo que piden otras personas y, si no hay nada, lo que declaró su dueño.
 import type { Db } from './store.ts'
 import { normalize, searchable } from './text.ts'
 import { platformById } from './platforms.ts'

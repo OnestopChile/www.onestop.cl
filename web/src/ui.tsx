@@ -38,10 +38,10 @@ export function Item({ l, first }: { l: Listing; first?: boolean }) {
     <span className="end">{l.price && l.accepts_money ? <Price n={l.price} /> : null}{l.accepts_trade && <small>{l.price && l.accepts_money ? 'o cambio' : 'Cambio'}</small>}</span>
   </Link></li>
 }
-/** Cuánto descuenta Gms4All y cuánto llega a quien recibe el dinero. */
+/** Cuánto descuenta Gmz4All y cuánto llega a quien recibe el dinero. */
 export function FeeTable({ amount, rate }: { amount: number; rate: number }) {
-  return <dl className="fee"><dt>{amount ? 'Monto' : 'Comisión Gms4All'}</dt><dd>{amount ? clp(amount) : `${rate}%`}</dd>
-    {!!amount && <><dt>Comisión Gms4All ({rate}%)</dt><dd>−{clp(feeOf(amount, rate))}</dd><dt className="total">Recibes</dt><dd className="total">{clp(amount - feeOf(amount, rate))}</dd></>}</dl>
+  return <dl className="fee"><dt>{amount ? 'Monto' : 'Comisión Gmz4All'}</dt><dd>{amount ? clp(amount) : `${rate}%`}</dd>
+    {!!amount && <><dt>Comisión Gmz4All ({rate}%)</dt><dd>−{clp(feeOf(amount, rate))}</dd><dt className="total">Recibes</dt><dd className="total">{clp(amount - feeOf(amount, rate))}</dd></>}</dl>
 }
 /** Lo que una persona paga y recibe en un trato, con la comisión a la vista. */
 export function MoneySummary({ m }: { m: Money }) {

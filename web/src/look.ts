@@ -15,7 +15,7 @@ export const EMPTY_LOOK: Look = { fondos: {}, level: null, slides: null }
 /** Banner que trae la app: una característica propia en cada diapositiva. */
 export const SLIDES: Slide[] = [
   { image: 'f01', title: 'Cambia, vende o compra', text: 'Ofrece juegos, consolas, accesorios, dinero o una mezcla.', link: '/publicar' },
-  { image: 'f02', title: 'Tu pago va protegido', text: 'Gms4All lo retiene hasta que recibes y das tu conformidad.', link: '/respaldo' },
+  { image: 'f02', title: 'Tu pago va protegido', text: 'Gmz4All lo retiene hasta que recibes y das tu conformidad.', link: '/respaldo' },
   { image: 'f03', title: 'Tu lista de deseos', text: 'Anota lo que buscas, hasta lo más difícil de encontrar.', link: '/lista' },
   { image: 'f04', title: 'Cambios con valor justo', text: 'Cada producto se tasa y ves cuánto vale lo de cada lado.', link: '' },
   { image: 'f05', title: 'Envíos con respaldo', text: 'Fotos del paquete, comprobante y 3 días hábiles para reclamar.', link: '' },

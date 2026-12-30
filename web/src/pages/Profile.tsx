@@ -37,7 +37,7 @@ export function MyProfile() {
   }
   return <>
     <h1>{me.name}</h1>
-    <p><Stars n={me.rating} count={me.ratings} /> · <span className="small">{me.completed ? deals(me.completed) : 'Nuevo en Gms4All'}</span></p>
+    <p><Stars n={me.rating} count={me.ratings} /> · <span className="small">{me.completed ? deals(me.completed) : 'Nuevo en Gmz4All'}</span></p>
     {!!me.verified && <p className="proofs"><span className="ok-pill"><Icon n="check" s={14} />Teléfono verificado</span></p>}
     <Backing />
     <p><Link className="btn ghost" to="/premium">{me.premium_until > Date.now() ? 'Premium activo' : 'Hazte Premium'}</Link></p>

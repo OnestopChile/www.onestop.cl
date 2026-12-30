@@ -1,6 +1,6 @@
 # Puntos para los términos y condiciones (pendientes de redactar)
 
-- Gms4All no se hace responsable si una de las personas no envía el juego que debía intercambiar. La medida de la plataforma es eliminar (dar de baja) a ese usuario.
+- Gmz4All no se hace responsable si una de las personas no envía el juego que debía intercambiar. La medida de la plataforma es eliminar (dar de baja) a ese usuario.
 
 ## Reglas de la app que los términos deben explicar
 

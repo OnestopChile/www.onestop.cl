@@ -9,7 +9,7 @@ const STEPS: [string, string][] = [
   ['El envío deja huella', 'Cuando va por courier, quien envía sube fotos del paquete y el número de seguimiento.'],
   ['Tienes 3 días hábiles', 'Desde que marcas “Lo recibí” puedes informar un problema y el dinero sigue retenido.'],
 ]
-const REVIEW: [string, string] = ['Una persona revisa antes de pagar', 'Ningún pago ni devolución sale sin la revisión de Gms4All.']
+const REVIEW: [string, string] = ['Una persona revisa antes de pagar', 'Ningún pago ni devolución sale sin la revisión de Gmz4All.']
 
 export function BackingPage() {
   const { me } = useSession(), { data } = useApi<{ review: boolean }>('/backing')

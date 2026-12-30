@@ -1,4 +1,4 @@
-package cl.onestop.gms4all;
+package cl.onestop.gmz4all;
 
 import android.Manifest;
 import android.app.NotificationChannel;
@@ -44,7 +44,7 @@ public class AvisosPlugin extends Plugin {
             try {
                 manager.notify(call.getInt("id", 1), new NotificationCompat.Builder(context, CHANNEL)
                     .setSmallIcon(android.R.drawable.ic_dialog_info)
-                    .setContentTitle(call.getString("title", "Gms4All"))
+                    .setContentTitle(call.getString("title", "Gmz4All"))
                     .setContentText(call.getString("body", ""))
                     .setContentIntent(PendingIntent.getActivity(context, 0, open, PendingIntent.FLAG_IMMUTABLE))
                     .setAutoCancel(true)

@@ -36,4 +36,4 @@ const senders = sendersFrom(process.env)
 let sending = false
 setInterval(async () => { if (sending) return; sending = true; try { await flush(db, senders) } finally { sending = false } }, 30e3).unref()
 const port = Number(process.env.PORT ?? 3000)
-serve({ fetch: app.fetch, port }, () => console.log(`Gms4All en http://localhost:${port}`))
+serve({ fetch: app.fetch, port }, () => console.log(`Gmz4All en http://localhost:${port}`))

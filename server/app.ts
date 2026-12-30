@@ -114,7 +114,7 @@ export function createApp(db: Db, opt: Options) {
     const ticket = hex(16), code = String(crypto.getRandomValues(new Uint32Array(1))[0] % 1_000_000).padStart(6, '0')
     db.run('DELETE FROM signups WHERE expires < ?', Date.now())
     db.run('INSERT INTO signups (ticket, data, code_hash, expires) VALUES (?,?,?,?)', ticket, JSON.stringify(data), await hashPassword(code), Date.now() + 10 * 60e3)
-    if (opt.sms) await opt.sms(to, `Tu código de Gms4All es ${code}. Vence en 10 minutos.`).catch(e => { console.error(e); throw new ApiError(503, 'No pudimos enviar el código. Intenta de nuevo.') })
+    if (opt.sms) await opt.sms(to, `Tu código de Gmz4All es ${code}. Vence en 10 minutos.`).catch(e => { console.error(e); throw new ApiError(503, 'No pudimos enviar el código. Intenta de nuevo.') })
     return { ticket, to, ...(!opt.sms && { test_code: code }) }
   }
   /** Comprueba el código y entrega lo guardado. Sirve una sola vez. */
@@ -198,7 +198,7 @@ export function createApp(db: Db, opt: Options) {
       db.run('UPDATE users SET phone = ? WHERE id = ?', phone, me)
       db.run('INSERT INTO phone_changes (user_id, old_phone, new_phone, created_at) VALUES (?,?,?,?)', me, u.phone, phone, Date.now())
       notify(db, me, null, 'Cambiaste tu teléfono', 'Si no fuiste tú, escríbenos desde Ayuda.')
-      queueMessages(db, me, { name: u.name, subject: 'Cambió el teléfono de tu cuenta (Gms4All)', link: '/ayuda', body: `El teléfono de tu cuenta ahora termina en ${phone.slice(-4)}. Si no fuiste tú, escríbenos desde Ayuda.` }, 'email')
+      queueMessages(db, me, { name: u.name, subject: 'Cambió el teléfono de tu cuenta (Gmz4All)', link: '/ayuda', body: `El teléfono de tu cuenta ahora termina en ${phone.slice(-4)}. Si no fuiste tú, escríbenos desde Ayuda.` }, 'email')
       for (const a of db.all('SELECT id FROM users WHERE admin = 1')) notify(db, a.id, null, `${u.name} cambió su teléfono`, `De ${u.phone} a ${phone}`)
     })
     return c.json({ ok: true })

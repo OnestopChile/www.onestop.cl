@@ -10,5 +10,5 @@ export async function askPermission() {
   if (available()) await Avisos.pedirPermiso().catch(() => {})
 }
 export async function deviceNotice(id: number, title: string, body: string) {
-  if (available()) await Avisos.mostrar({ id: id % 2_000_000_000, title, body: body || 'Abre Gms4All para verlo' }).catch(() => {})
+  if (available()) await Avisos.mostrar({ id: id % 2_000_000_000, title, body: body || 'Abre Gmz4All para verlo' }).catch(() => {})
 }

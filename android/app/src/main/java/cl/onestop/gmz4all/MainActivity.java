@@ -1,4 +1,4 @@
-package cl.onestop.gms4all;
+package cl.onestop.gmz4all;
 
 import com.getcapacitor.BridgeActivity;
 
