@@ -135,7 +135,8 @@ export function overview(db: Db) {
       waiting: count(`SELECT count(*) AS n FROM users WHERE state = 'pendiente'`),
     },
     tickets: allTickets(db),
-    trades: trades.map(t => ({ ...t, late: late.has(t.id), photos: db.all('SELECT u.name, s.photos FROM shipments s JOIN users u ON u.id = s.user_id WHERE s.trade_id = ?', t.id).flatMap(s => (JSON.parse(s.photos) as string[]).map(file => ({ name: s.name as string, file }))), parts: db.all('SELECT u.name, m.pay, m.payout, m.sale, m.swap, m.deposit, m.forfeit, m.status FROM deal_money m JOIN users u ON u.id = m.user_id WHERE m.trade_id = ?', t.id) })),
+    messages: db.all('SELECT m.id, m.channel, m.to_address, m.subject, m.status, m.error, m.created_at, u.name FROM outbox m JOIN users u ON u.id = m.user_id ORDER BY m.id DESC LIMIT 60'),
+    trades: trades.map(t => ({ ...t, late: late.has(t.id), photos: db.all('SELECT u.name, s.photos, s.proof FROM shipments s JOIN users u ON u.id = s.user_id WHERE s.trade_id = ?', t.id).flatMap(s => [...JSON.parse(s.photos) as string[], ...s.proof ? [s.proof as string] : []].map(file => ({ name: s.name as string, file }))), parts: db.all('SELECT u.name, m.pay, m.payout, m.sale, m.swap, m.deposit, m.forfeit, m.status FROM deal_money m JOIN users u ON u.id = m.user_id WHERE m.trade_id = ?', t.id) })),
     log: db.all('SELECT a.id, a.action, a.created_at, u.name FROM admin_log a JOIN users u ON u.id = a.admin_id ORDER BY a.id DESC LIMIT 60'),
   }
 }

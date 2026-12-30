@@ -8,6 +8,7 @@ import { autoRelease, pay, resolveDispute } from './checkout.ts'
 import { openDb } from './db.ts'
 import { seedDemo } from './demo-data.ts'
 import { diskPhotos } from './photos.ts'
+import { flush, sendersFrom } from './messages.ts'
 import { addBusinessDays } from './kinds.ts'
 import { listTrades } from './trades.ts'
 
@@ -447,4 +448,36 @@ test('intercambio con garantía: se devuelve al completar, y quien no cumple la 
   const after = (await jefa('POST', `/api/admin/trades/${second}/resolve`, { action: 'incumplio', user_id: beta })).data
   assert.deepEqual(after.trades.find((x: any) => x.id === second).parts.map((p: any) => p.forfeit).sort((a: number, b: number) => a - b), [-8000, 8000])
   assert.equal(db.get('SELECT state FROM users WHERE id = ?', beta)!.state, 'baja')
+})
+
+test('comprobante de entrega: avisa por correo y WhatsApp, y solo la confirmación inicia el plazo', async t => {
+  t.mock.timers.enable({ apis: ['Date'], now: 1e12 })
+  const { db, users: [ana, beto] } = await setup('ana', 'beto')
+  const l = await listing(ana)
+  const id = (await beto('POST', '/api/trades', { listing_id: l, items: [l], cash: 10000, cash_from: 'me' })).data.id
+  await ana('POST', `/api/trades/${id}/accept`, { proposal_id: (await ana('GET', `/api/trades/${id}`)).data.proposals[0].id })
+  await beto('POST', `/api/trades/${id}/pay`)
+  await beto('POST', `/api/trades/${id}/address`, { address: 'Los Robles 123, Ñuñoa' })
+  assert.equal((await ana('POST', `/api/trades/${id}/delivered`, { proof: PHOTOS[0] })).status, 409)
+  await ana('POST', `/api/trades/${id}/ship`, { method: 'starken', photos: PHOTOS, tracking: '123456' })
+  assert.equal((await beto('POST', `/api/trades/${id}/delivered`, { proof: PHOTOS[0] })).status, 409)
+  const r = await ana('POST', `/api/trades/${id}/delivered`, { proof: PHOTOS[0] })
+  assert.equal(r.status, 200)
+  assert.equal(r.data.release_at, null)
+  const outbox = () => db.all('SELECT channel, status, to_address FROM outbox ORDER BY id')
+  assert.deepEqual(outbox().map(m => [m.channel, m.status]), [['email', 'pendiente'], ['whatsapp', 'pendiente']])
+  // Sin configurar no sale nada
+  await flush(db, sendersFrom({}))
+  assert.equal(outbox()[0].status, 'pendiente')
+  const calls: { url: string; body: any }[] = []
+  const fake = (async (url: string, o: any) => { calls.push({ url, body: JSON.parse(o.body) }); return new Response('{}') }) as typeof fetch
+  await flush(db, sendersFrom({ APP_URL: 'https://app.cl/', RESEND_API_KEY: 'k', MAIL_FROM: 'a@app.cl', WHATSAPP_TOKEN: 't', WHATSAPP_PHONE_ID: '1', WHATSAPP_TEMPLATE: 'entrega' }, fake))
+  assert.deepEqual(outbox().map(m => m.status), ['enviado', 'enviado'])
+  assert.ok(calls[0].body.text.includes(`https://app.cl/tratos/${id}`))
+  assert.equal(calls[1].body.to, '56912345678')
+  // Un recordatorio, una sola vez
+  t.mock.timers.tick(864e5 + 1)
+  autoRelease(db); autoRelease(db)
+  assert.equal(outbox().length, 4)
+  assert.ok((await beto('POST', `/api/trades/${id}/received`)).data.release_at)
 })

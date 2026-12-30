@@ -24,6 +24,12 @@ export function Deal({ t, me, act, busy }: { t: Trade; me: number; act: Act; bus
   }
   const paid = t.all_paid, delivered = (!iSend || !!mine) && (!theySend || !!theirs), m = METHODS[method]
   let n = 0
+  const addProof = async (file?: File) => {
+    if (!file) return
+    setUploading(true); setPhotoError('')
+    try { const { name } = await api('/uploads', 'POST', await shrink(file)); await act('delivered', { proof: name }) } catch (e) { setPhotoError((e as Error).message) }
+    setUploading(false)
+  }
   const submit = (e: FormEvent, path: string, body: object) => { e.preventDefault(); act(path, body) }
   const shipment = (s: NonNullable<typeof mine>) => { const x = METHODS[s.method as Method]; return <>{x.name}
     {x.courier && <><PackagePhotos photos={s.photos.map((file, i) => ({ file, label: `Foto ${i + 1} del paquete` }))} />{s.method === 'uber' ? <a href={s.tracking} target="_blank" rel="noopener noreferrer">Seguir el envío</a> : <>Seguimiento <b className="code">{s.tracking}</b> · <a href={x.url} target="_blank" rel="noopener noreferrer">Ir a {x.name}</a></>}</>}</> }
@@ -44,7 +50,10 @@ export function Deal({ t, me, act, busy }: { t: Trade; me: number; act: Act; bus
         {theySend && <form className="mini-form" onSubmit={e => submit(e, 'address', { address })}>
           <label>Tu dirección (solo si te lo envían)<input value={address} onChange={e => setAddress(e.target.value)} maxLength={200} placeholder="Calle, número, depto, comuna" /></label>
           <button className="btn ghost" disabled={busy || address.trim().length < 8 || address === t.my_address}>{t.my_address ? 'Actualizar' : 'Guardar'}</button></form>}
-        {iSend && (mine ? <p><b>Lo tuyo:</b> {shipment(mine)}</p> : !paid ? <p className="muted">Podrás entregar cuando los pagos estén retenidos.</p> : <form className="mini-form" onSubmit={e => submit(e, 'ship', { method, tracking, photos })}>
+        {iSend && (mine ? <><p><b>Lo tuyo:</b> {shipment(mine)}</p>
+          {METHODS[mine.method as Method].courier && !mine.received_at && (mine.proof ? <p className="small">Comprobante enviado. Le avisamos a {name} por correo y WhatsApp; falta su respuesta.</p>
+            : <><label className="btn ghost">{uploading ? 'Subiendo…' : 'Ya llegó: subir comprobante'}<input type="file" accept="image/*" className="sr" disabled={uploading || !!t.dispute} onChange={e => { addProof(e.target.files?.[0]); e.target.value = '' }} /></label>
+              <p className="muted small">Una foto o captura donde el courier lo muestre como entregado.</p>{photoError && <p className="error" role="alert">{photoError}</p>}</>)}</> : !paid ? <p className="muted">Podrás entregar cuando los pagos estén retenidos.</p> : <form className="mini-form" onSubmit={e => submit(e, 'ship', { method, tracking, photos })}>
           {t.their_address && m.courier && <p><b>Enviar a:</b> {t.their_address}</p>}
           <p className="small">{DELIVERY[t.my_delivery!].own}</p>
           <label data-tour="entrega">¿Cómo entregas lo tuyo?<select value={method} onChange={e => { setMethod(e.target.value as Method); setTracking('') }}>{Object.entries(METHODS).filter(([, x]) => !meetOnly || !x.courier).map(([k, x]) => <option key={k} value={k}>{x.name}</option>)}</select></label>
@@ -59,7 +68,9 @@ export function Deal({ t, me, act, busy }: { t: Trade; me: number; act: Act; bus
         {theySend && !theirs && <p className="small">{name} {DELIVERY[t.their_delivery!].other}</p>}
         {theySend && <p><b>De {name}:</b> {theirs ? shipment(theirs) : 'todavía no registra su entrega.'}</p>}
         {theySend && theirs && (theirs.received_at ? <p><Icon n="check" s={15} /> Marcaste que lo recibiste.</p>
-          : <button className="btn" disabled={busy || !!t.dispute} onClick={async () => { if (await ask(`¿Ya tienes en tus manos lo que te envió ${name}? Tendrás ${RELEASE_DAYS} días hábiles para informar un problema.`, 'Lo recibí')) act('received') }}>Lo recibí</button>)}
+          : <>{theirs.proof && <><p><b>¿Recibiste tu paquete?</b> {name} subió este comprobante:</p><PackagePhotos photos={[{ file: theirs.proof, label: 'Comprobante de entrega' }]} /></>}
+            <div className="actions"><button className="btn" disabled={busy || !!t.dispute} onClick={async () => { if (await ask(`¿Ya tienes en tus manos lo que te envió ${name}? Tendrás ${RELEASE_DAYS} días hábiles para informar un problema.`, 'Sí, lo recibí')) act('received') }}>Lo recibí</button>
+              {theirs.proof && !t.dispute && <button className="btn ghost" disabled={busy} onClick={async () => { if (await ask('¿Confirmas que no te ha llegado? El dinero queda retenido mientras se revisa.', 'No me ha llegado')) act('dispute', { reason: 'El comprobante dice entregado, pero no me ha llegado.' }) }}>No me ha llegado</button>}</div></>)}
         {iSend && mine?.received_at && <p className="small">{name} marcó que recibió lo tuyo.</p>}
       </Step>
       <Step n={++n} title="Conformidad" done={t.i_done && t.they_done}>

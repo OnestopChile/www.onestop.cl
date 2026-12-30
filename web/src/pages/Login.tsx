@@ -28,7 +28,7 @@ export function Account({ start }: { start: 'login' | 'register' }) {
     <label>Contraseña<input name="password" type="password" required minLength={reg ? 8 : undefined} autoComplete={reg ? 'new-password' : 'current-password'} />{reg && <small>Mínimo 8 caracteres</small>}</label>
     {reg && <div className="two"><label>Región<select name="region" required defaultValue=""><option value="" disabled>Elige</option>{REGIONS.map(r => <option key={r}>{r}</option>)}</select></label>
       <label>Comuna<input name="comuna" maxLength={60} /></label></div>}
-    {reg && <p className="muted small">Tu correo nunca se muestra. Tu teléfono solo lo ve la otra persona cuando cierran un trato.</p>}
+    {reg && <p className="muted small">Tu correo nunca se muestra. Tu teléfono solo lo ve la otra persona cuando cierran un trato. Al crear la cuenta aceptas recibir avisos de tus tratos por correo y WhatsApp.</p>}
     <Err>{error}</Err>
     <button className="btn cta" disabled={busy}>{reg ? 'Crear cuenta' : 'Entrar'}</button>
     <button type="button" className="link" onClick={() => { setMode(reg ? 'login' : 'register'); setError('') }}>{reg ? 'Ya tengo cuenta' : 'Crear una cuenta nueva'}</button>

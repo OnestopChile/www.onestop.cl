@@ -5,6 +5,7 @@ import { serveStatic } from '@hono/node-server/serve-static'
 import { createApp } from './app.ts'
 import { autoRelease } from './checkout.ts'
 import { openDb } from './db.ts'
+import { flush, sendersFrom } from './messages.ts'
 import { diskPhotos } from './photos.ts'
 
 const dir = process.env.DATA_DIR ?? 'var'
@@ -25,5 +26,9 @@ if (existsSync('dist/index.html')) {
 }
 // Aunque nadie abra la app, los plazos vencidos se cierran.
 setInterval(() => autoRelease(db), 60 * 60e3).unref()
+// Correos y WhatsApp pendientes, si hay servicios configurados.
+const senders = sendersFrom(process.env)
+let sending = false
+setInterval(async () => { if (sending) return; sending = true; try { await flush(db, senders) } finally { sending = false } }, 30e3).unref()
 const port = Number(process.env.PORT ?? 3000)
 serve({ fetch: app.fetch, port }, () => console.log(`Gms4All en http://localhost:${port}`))

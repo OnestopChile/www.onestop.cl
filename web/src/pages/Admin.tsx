@@ -9,7 +9,7 @@ import { shrink } from './Publish.tsx'
 
 const MONEY: Record<string, string> = { due: 'Por pagar', held: 'Retenido', released: 'Liberado', refunded: 'Devuelto', void: 'Anulado' }
 const STATE: Record<string, string> = { accepted: 'En curso', completed: 'Completado', cancelled: 'Anulado' }
-const TABS = [['resumen', 'Resumen'], ['temas', 'Temas'], ['usuarios', 'Usuarios'], ['publicaciones', 'Publicaciones'], ['tratos', 'Transacciones'], ['comisiones', 'Comisiones'], ['apariencia', 'Apariencia'], ['bitacora', 'Bitácora']] as const
+const TABS = [['resumen', 'Resumen'], ['temas', 'Temas'], ['usuarios', 'Usuarios'], ['publicaciones', 'Publicaciones'], ['tratos', 'Transacciones'], ['comisiones', 'Comisiones'], ['apariencia', 'Apariencia'], ['mensajes', 'Mensajes'], ['bitacora', 'Bitácora']] as const
 type Props = { d: Overview; change: (path: string, method: string, body: object) => Promise<void> }
 
 export function AdminPage() {
@@ -38,6 +38,9 @@ export function AdminPage() {
     {tab === 'tratos' && <Deals {...p} />}
     {tab === 'comisiones' && <><RatesForm {...p} /><Holidays {...p} /></>}
     {tab === 'apariencia' && <Appearance {...p} />}
+    {tab === 'mensajes' && <><p className="muted small">Correos y WhatsApp automáticos. “Pendiente” significa que aún no salió; sin un servicio conectado, ninguno sale.</p>
+      {d.messages.length ? <ul className="deals">{d.messages.map(m => <li key={m.id}><p><b>{m.channel === 'email' ? 'Correo' : 'WhatsApp'} a {m.name}</b><span className="muted">{m.status === 'enviado' ? 'Enviado' : m.status === 'error' ? 'Falló' : 'Pendiente'}</span></p>
+        <p className="muted small">{m.to_address} · {m.subject} · {ago(m.created_at)}{m.error && ` · ${m.error}`}</p></li>)}</ul> : <p className="muted">Sin mensajes todavía.</p>}</>}
     {tab === 'bitacora' && (d.log.length ? <ul className="deals">{d.log.map(l => <li key={l.id}><p className="small">{l.action}</p><p className="muted small">{l.name} · {ago(l.created_at)}</p></li>)}</ul> : <p className="muted">Sin movimientos todavía.</p>)}
   </div>
 }

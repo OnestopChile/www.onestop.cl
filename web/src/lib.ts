@@ -16,11 +16,12 @@ import type { Share } from '../../server/money.ts'
 export type Money = Share & { status: 'preview' | 'due' | 'held' | 'released' | 'refunded' | 'void' }
 export type Overview = {
   rates: Rates; settings: { approve: boolean; holidays: string[] }; look: Look; tickets: Ticket[]; log: { id: number; action: string; created_at: number; name: string }[]
+  messages: { id: number; channel: 'email' | 'whatsapp'; to_address: string; subject: string; status: 'pendiente' | 'enviado' | 'error'; error: string; created_at: number; name: string }[]
   totals: { earned: number; pending: number; custody: number; completed: number; users: number; tickets: number; disputes: number; late: number; waiting: number }
   trades: { id: number; status: string; dispute: string; created_at: number; title: string; owner: string; proposer: string; cash: number; owner_id: number; proposer_id: number; late: boolean; photos: { name: string; file: string }[]
     parts: { name: string; pay: number; payout: number; sale: number; swap: number; deposit: number; forfeit: number; status: string }[] }[]
 }
-export type Shipment = { user_id: number; method: string; tracking: string; sent_at: number; received_at: number | null; photos: string[] }
+export type Shipment = { user_id: number; method: string; tracking: string; sent_at: number; received_at: number | null; photos: string[]; proof: string }
 export type Listing = {
   id: number; user_id: number; kind: Kind; platform: string; game_id: string | null; title: string; condition: string; completeness: string
   description: string; wants: string; accepts_trade: boolean; accepts_money: boolean; price: number | null; plan: string; delivery: Delivery; photos: string[]

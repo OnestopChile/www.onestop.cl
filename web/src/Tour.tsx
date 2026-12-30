@@ -30,7 +30,7 @@ const STEPS = [
   { at: '/', find: 'juego', title: 'Explora', text: 'Estos son los juegos y consolas que otros cambian. Toca uno para verlo en grande.' },
   { at: '/p/1', find: 'ofertar', title: 'Haz una oferta', text: 'Ofrece un juego tuyo, una consola, dinero o una mezcla.' },
   { at: '/tratos/1', find: 'pedir', title: 'Negocia', text: 'Si te ofrecen algo, puedes aceptarlo o pedir más: otro juego o dinero.' },
-  { at: '/tratos/2', find: 'entrega', title: 'Envía o entrega', text: 'Toma fotos, lleva el paquete a Chilexpress, Starken o Blue Express y anota el seguimiento, o entrega en persona. Al recibir, marca “Lo recibí”: tienes 3 días hábiles para informar un problema.' },
+  { at: '/tratos/2', find: 'entrega', title: 'Envía o entrega', text: 'Toma fotos, lleva el paquete a Chilexpress, Starken o Blue Express y anota el seguimiento, o entrega en persona. Quien recibe confirma “Lo recibí” y tiene 3 días hábiles para informar un problema.' },
   { at: '/', find: 'publicar', title: 'Publica lo tuyo', text: 'Con este botón subes tus juegos y consolas para recibir ofertas.' },
 ]
 

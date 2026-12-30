@@ -69,6 +69,10 @@ CREATE TABLE IF NOT EXISTS tickets (
   trade_id INTEGER REFERENCES trades(id), status TEXT NOT NULL CHECK (status IN ('abierto','respondido','cerrado')), created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS ticket_messages (
   id INTEGER PRIMARY KEY, ticket_id INTEGER NOT NULL REFERENCES tickets(id) ON DELETE CASCADE, user_id INTEGER NOT NULL, body TEXT NOT NULL, created_at INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS outbox (
+  id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, channel TEXT NOT NULL CHECK (channel IN ('email','whatsapp')),
+  to_address TEXT NOT NULL, name TEXT NOT NULL, subject TEXT NOT NULL, body TEXT NOT NULL, link TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'pendiente' CHECK (status IN ('pendiente','enviado','error')), attempts INTEGER NOT NULL DEFAULT 0, error TEXT NOT NULL DEFAULT '', created_at INTEGER NOT NULL, sent_at INTEGER);
 CREATE TABLE IF NOT EXISTS admin_log (id INTEGER PRIMARY KEY, admin_id INTEGER NOT NULL, action TEXT NOT NULL, created_at INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS deal_money (
   trade_id INTEGER NOT NULL REFERENCES trades(id), user_id INTEGER NOT NULL, cash_out INTEGER NOT NULL, cash_in INTEGER NOT NULL,
@@ -86,7 +90,7 @@ export function attach(raw: RawDb) {
   raw.exec(SCHEMA)
   // Columnas agregadas después de la primera versión.
   for (const [table, column, type] of [['users', 'phone', "TEXT NOT NULL DEFAULT ''"], ['trades', 'dispute', "TEXT NOT NULL DEFAULT ''"], ['trades', 'dispute_by', 'INTEGER'],
-    ['listings', 'plan', "TEXT NOT NULL DEFAULT 'snake'"], ['listings', 'delivery', "TEXT NOT NULL DEFAULT 'vendedor'"], ['users', 'admin', 'INTEGER NOT NULL DEFAULT 0'], ['users', 'state', "TEXT NOT NULL DEFAULT 'activo'"], ['notifications', 'ticket_id', 'INTEGER'], ['deal_money', 'deposit', 'INTEGER NOT NULL DEFAULT 0'], ['deal_money', 'forfeit', 'INTEGER NOT NULL DEFAULT 0'], ['shipments', 'received_at', 'INTEGER'], ['shipments', 'photos', "TEXT NOT NULL DEFAULT '[]'"]])
+    ['listings', 'plan', "TEXT NOT NULL DEFAULT 'snake'"], ['listings', 'delivery', "TEXT NOT NULL DEFAULT 'vendedor'"], ['users', 'admin', 'INTEGER NOT NULL DEFAULT 0'], ['users', 'state', "TEXT NOT NULL DEFAULT 'activo'"], ['notifications', 'ticket_id', 'INTEGER'], ['deal_money', 'deposit', 'INTEGER NOT NULL DEFAULT 0'], ['deal_money', 'forfeit', 'INTEGER NOT NULL DEFAULT 0'], ['shipments', 'received_at', 'INTEGER'], ['shipments', 'photos', "TEXT NOT NULL DEFAULT '[]'"], ['shipments', 'proof', "TEXT NOT NULL DEFAULT ''"], ['shipments', 'delivered_at', 'INTEGER'], ['shipments', 'reminded_at', 'INTEGER']])
     if (!raw.prepare(`SELECT 1 FROM pragma_table_info('${table}') WHERE name = '${column}'`).get()) raw.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${type}`)
   let depth = 0
   return {

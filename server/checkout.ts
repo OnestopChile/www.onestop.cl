@@ -3,6 +3,7 @@ import type { Db } from './store.ts'
 import { METHODS, type Method } from './delivery.ts'
 import { ApiError, bad, oneOf, text } from './errors.ts'
 import { notify } from './notify.ts'
+import { queueMessages } from './messages.ts'
 import { LATE_DAYS, RELEASE_DAYS } from './kinds.ts'
 import { myMoney, paidUp } from './money.ts'
 import { clp, current, deliveryOf, event, finish, load, proposalItems, release, releaseAt, type Trade } from './trades.ts'
@@ -86,6 +87,38 @@ export function received(db: Db, me: number, id: number) {
   })
 }
 
+/** Avisa a quien recibe, en la app, por correo y por WhatsApp, que responda si le llegó. */
+function askReceiver(db: Db, trade: number, sender: number, receiver: number, title: string) {
+  const name: string = db.get('SELECT name FROM users WHERE id = ?', sender)!.name
+  notify(db, receiver, trade, title, 'Responde en el trato si ya lo tienes.')
+  queueMessages(db, receiver, { name, subject: `${title} (Gms4All)`, link: `/tratos/${trade}`,
+    body: `${name} subió el comprobante de entrega de tu paquete. Entra al trato y responde si lo recibiste. Tu respuesta positiva inicia el plazo de ${RELEASE_DAYS} días hábiles para informar un problema.` })
+}
+/** Quien envió por courier sube el comprobante de entrega. El plazo solo parte cuando quien recibe lo confirma. */
+export function delivered(db: Db, me: number, id: number, b: Body, hasPhoto: (name: string) => boolean) {
+  db.tx(() => {
+    const { t, other } = accepted(db, me, id)
+    const s = db.get('SELECT method, proof, received_at FROM shipments WHERE trade_id = ? AND user_id = ?', id, me)
+    if (!s || !METHODS[s.method as Method].courier) throw new ApiError(409, 'El comprobante es para envíos ya registrados')
+    if (s.received_at) throw new ApiError(409, 'La otra persona ya confirmó que lo recibió')
+    if (s.proof) throw new ApiError(409, 'Ya subiste el comprobante')
+    const proof = b.proof
+    if (typeof proof !== 'string' || !/^[a-f0-9]{32}\.(jpg|png|webp)$/.test(proof) || !hasPhoto(proof)) throw bad('Sube una foto o captura del comprobante')
+    db.run('UPDATE shipments SET proof = ?, delivered_at = ? WHERE trade_id = ? AND user_id = ?', proof, Date.now(), id, me)
+    event(db, t, me, 'delivered')
+    askReceiver(db, id, me, other, '¿Recibiste tu paquete?')
+  })
+}
+/** Un solo recordatorio si pasa un día sin respuesta. */
+export function remind(db: Db, now = Date.now()) {
+  for (const s of db.all(`SELECT s.trade_id, s.user_id, t.owner_id, t.proposer_id FROM shipments s JOIN trades t ON t.id = s.trade_id
+      WHERE t.status = 'accepted' AND t.dispute = '' AND s.proof <> '' AND s.received_at IS NULL AND s.reminded_at IS NULL AND s.delivered_at < ?`, now - 864e5))
+    db.tx(() => {
+      db.run('UPDATE shipments SET reminded_at = ? WHERE trade_id = ? AND user_id = ?', now, s.trade_id, s.user_id)
+      askReceiver(db, s.trade_id, s.user_id, s.user_id === s.owner_id ? s.proposer_id : s.owner_id, 'Falta que confirmes tu paquete')
+    })
+}
+
 const when = (at: number) => new Date(at).toLocaleDateString('es-CL', { day: 'numeric', month: 'long' })
 /** Avisa a ambos cuando empieza a correr el plazo. */
 export function announceDeadline(db: Db, id: number) {
@@ -97,6 +130,7 @@ export function announceDeadline(db: Db, id: number) {
 }
 /** Cierra los tratos con el plazo vencido y libera su pago. */
 export function autoRelease(db: Db, now = Date.now()) {
+  remind(db, now)
   for (const t of db.all<Trade>(`SELECT * FROM trades WHERE status = 'accepted' AND dispute = ''`)) {
     const at = releaseAt(db, t)
     if (at !== null && at <= now) db.tx(() => { event(db, t, t.owner_id, 'auto'); finish(db, t, t.owner_id) })

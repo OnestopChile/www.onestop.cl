@@ -91,7 +91,7 @@ export function CounterPage() {
 // ---------- Trato ----------
 const EVENT: Record<string, [string, string]> = {
   accepted: ['Aceptaste el trato', 'aceptó el trato'], rejected: ['Rechazaste la propuesta', 'rechazó la propuesta'], cancelled: ['Cancelaste el trato', 'canceló el trato'],
-  agreed: ['Diste tu conformidad', 'dio su conformidad'], received: ['Marcaste que lo recibiste', 'marcó que lo recibió'], paid: ['Pagaste: el dinero quedó retenido', 'pagó: el dinero quedó retenido'],
+  agreed: ['Diste tu conformidad', 'dio su conformidad'], received: ['Marcaste que lo recibiste', 'marcó que lo recibió'], delivered: ['Subiste el comprobante de entrega', 'subió el comprobante de entrega'], paid: ['Pagaste: el dinero quedó retenido', 'pagó: el dinero quedó retenido'],
   address: ['Indicaste tu dirección', 'indicó su dirección'], shipped: ['Registraste tu envío', 'registró su envío'], meet: ['Elegiste entregar en persona', 'eligió entregar en persona'],
   auto: ['Se cumplió el plazo sin problemas informados', ''], dispute: ['Informaste un problema', 'informó un problema'], solved: ['Retiraste el problema', 'retiró el problema'], completed: ['Trato completado', 'completó el trato'], gone: ['Se cerró: ya lo intercambiaste con otra persona', 'ya intercambió lo publicado con otra persona'],
 }
