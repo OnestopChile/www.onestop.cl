@@ -43,6 +43,7 @@ export function MyProfile() {
     <details><summary>Mis gustos y datos</summary><form className="form" onSubmit={save} onChange={() => setSaved(false)}>
       <label>Tus gustos<textarea name="bio" rows={4} maxLength={800} defaultValue={me.bio} placeholder="Me gustan los RPG japoneses y los juegos de pelea. No juego deportes." /></label>
       <label>Nombre o apodo<input name="name" required minLength={2} maxLength={40} defaultValue={me.name} /></label>
+      <label>Teléfono<input name="phone" type="tel" required maxLength={30} defaultValue={me.phone} /></label>
       <div className="two"><label>Región<select name="region" defaultValue={me.region}><option value="">Sin indicar</option>{REGIONS.map(r => <option key={r}>{r}</option>)}</select></label>
         <label>Comuna<input name="comuna" maxLength={60} defaultValue={me.comuna} /></label></div>
       <Err>{error}</Err>

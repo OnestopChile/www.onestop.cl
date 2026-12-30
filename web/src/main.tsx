@@ -1,6 +1,7 @@
 import '@fontsource-variable/archivo/wdth.css'
 import './style.css'
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import './fondos.css'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { BrowserRouter, MemoryRouter, Link, NavLink, Navigate, Outlet, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import { App as NativeApp } from '@capacitor/app'
@@ -10,11 +11,14 @@ import { Empty, Icon, Loading, Sheet } from './ui.tsx'
 import { Catalog } from './pages/Catalog.tsx'
 import { Explore } from './pages/Explore.tsx'
 import { ListingPage } from './pages/Listing.tsx'
-import { Login } from './pages/Login.tsx'
+import { Account, Login } from './pages/Login.tsx'
+import { AlertsPage } from './pages/Alerts.tsx'
+import { deviceNotice } from './notices.ts'
 import { MyProfile, UserPage } from './pages/Profile.tsx'
 import { Publish } from './pages/Publish.tsx'
 import { CounterPage, OfferPage, TradePage, TradesPage } from './pages/Trades.tsx'
 
+type Latest = { id: number; trade_id: number | null; title: string; body: string }
 const UNKNOWN: Platform = { id: '', name: 'Consola', short: '?', maker: '', year: 0, type: '', color: '#444', models: [], alias: '', games: 0 }
 
 /** Muestra el tutorial la primera vez y después la app. */
@@ -24,24 +28,43 @@ function Root() {
 }
 function App({ onTourEnd }: { onTourEnd?: () => void }) {
   const Router = IS_EMBED || onTourEnd ? MemoryRouter : BrowserRouter
-  const [s, set] = useState<{ me: Me | null; unread: number } | null>(null)
+  const [s, set] = useState<{ me: Me | null; unread: number; alerts: number; latest: Latest | null } | null>(null)
+  const seen = useRef<{ user: number; id: number } | null>(null), [toast, setToast] = useState<Latest | null>(null)
   const [platforms, setPlatforms] = useState<Platform[] | null>(null)
   const [failed, setFailed] = useState(false)
-  const refresh = useCallback(async () => { const r = await api('/me'); set({ me: r.user, unread: r.unread ?? 0 }) }, [])
+  const refresh = useCallback(async () => {
+    const r = await api('/me'), latest: Latest | null = r.latest ?? null, user = r.user?.id ?? 0
+    set({ me: r.user, unread: r.unread ?? 0, alerts: r.alerts ?? 0, latest })
+    // Solo se anuncia lo que llega mientras la app está abierta.
+    const prev = seen.current
+    if (prev && prev.user === user && latest && latest.id > prev.id) { setToast(latest); deviceNotice(latest.id, latest.title, latest.body) }
+    seen.current = { user, id: Math.max(latest?.id ?? 0, prev && prev.user === user ? prev.id : 0) }
+  }, [])
   const boot = useCallback(() => { setFailed(false); Promise.all([refresh(), api('/platforms').then(setPlatforms)]).catch(() => setFailed(true)) }, [refresh])
   useEffect(boot, [boot])
   useEffect(() => {
     const tick = () => { if (!document.hidden) refresh().catch(() => {}) }
-    const t = setInterval(tick, 30_000); document.addEventListener('visibilitychange', tick)
+    const t = setInterval(tick, 15_000); document.addEventListener('visibilitychange', tick)
     return () => { clearInterval(t); document.removeEventListener('visibilitychange', tick) }
   }, [refresh])
   useRemoteChange(() => refresh().catch(() => {}))
+  useEffect(() => { if (!toast) return; const t = setTimeout(() => setToast(null), 6000); return () => clearTimeout(t) }, [toast])
   const byId = useMemo(() => new Map(platforms?.map(p => [p.id, p])), [platforms])
   if (failed) return <Empty title="No pudimos conectar"><button className="btn" onClick={boot}>Reintentar</button></Empty>
   if (!s || !platforms) return <Loading />
+  // En la app instalada lo primero, después del tutorial, es crear la cuenta.
+  const gate = IS_APP && !s.me && !onTourEnd
   return <SessionCtx value={{ ...s, refresh, platforms, platform: id => byId.get(id) ?? UNKNOWN }}>
-    <Router><Screens />{onTourEnd && <Guide onEnd={onTourEnd} />}</Router>
+    <Router>{gate ? <Welcome /> : <><Screens />{toast && <Link className="toast" to={toast.trade_id ? `/tratos/${toast.trade_id}` : '/avisos'} onClick={() => setToast(null)} role="status"><Icon n="bell" s={20} /><span><b>{toast.title}</b>{toast.body && <small>{toast.body}</small>}</span></Link>}</>}{onTourEnd && <Guide onEnd={onTourEnd} />}</Router>
   </SessionCtx>
+}
+function Welcome() {
+  const { refresh } = useSession()
+  return <main className="welcome">
+    <p className="brand"><Icon n="swap" s={22} />Gms4All</p>
+    <Account start="register" />
+    {IS_DEMO && <button className="link demo-skip" onClick={async () => { setToken('1'); await refresh() }}>Demostración: entrar con la cuenta de ejemplo de Cata</button>}
+  </main>
 }
 function Screens() {
   // Al abrir una publicación desde una lista, la lista queda debajo.
@@ -53,6 +76,7 @@ function Screens() {
       <Route path="p/:id" element={<ListingPage />} />
       <Route path="u/:id" element={<UserPage />} />
       <Route path="entrar" element={<Login />} />
+      <Route path="avisos" element={<AlertsPage />} />
       <Route element={<Private />}>
         <Route path="publicar" element={<Publish />} />
         <Route path="p/:id/editar" element={<Publish />} />
@@ -72,12 +96,14 @@ function Private() {
   return me ? <Outlet /> : <Navigate to={`/entrar?volver=${encodeURIComponent(loc.pathname + loc.search)}`} replace />
 }
 function Shell() {
-  const { unread, me, refresh } = useSession(), nav = useNavigate(), { pathname } = useLocation()
+  const { unread, alerts, me, refresh } = useSession(), nav = useNavigate(), { pathname } = useLocation()
   useEffect(() => { window.scrollTo(0, 0) }, [pathname])
+  useEffect(() => { document.documentElement.dataset.fondo = pathname === '/' ? 'inicio' : pathname.split('/')[1] }, [pathname])
   return <>
     <header className="top"><Link to="/" className="brand"><Icon n="swap" s={22} />Gms4All</Link>
       {IS_DEMO && <select className="who" aria-label="Demo: cambiar de persona" value={me?.id ?? ''} onChange={async e => { setToken(e.target.value); await refresh(); nav('/tratos') }}>
         {!me && <option value="">Sin sesión</option>}{me && me.id > 3 && <option value={me.id}>{me.name}</option>}<option value="1">Cata</option><option value="2">Nico</option><option value="3">Javi</option></select>}
+      {me && <Link to="/avisos" className="icon alerts" aria-label={alerts ? `${alerts} avisos nuevos` : 'Avisos'}><Icon n="bell" />{alerts > 0 && <i className="badge">{alerts > 9 ? '9+' : alerts}</i>}</Link>}
       <nav aria-label="Principal">
         <NavLink to="/" end><Icon n="search" /><span>Explorar</span></NavLink>
         <NavLink to="/catalogo"><Icon n="shelf" /><span>Consolas</span></NavLink>

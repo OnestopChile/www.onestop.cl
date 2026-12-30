@@ -3,17 +3,21 @@
 import type { Db } from './store.ts'
 import { ApiError, amount, bad, idList, text } from './errors.ts'
 import { shape } from './listings.ts'
+import { notify } from './notify.ts'
 
-type Trade = { id: number; listing_id: number; owner_id: number; proposer_id: number; status: string; owner_done: number; proposer_done: number }
+type Trade = { id: number; listing_id: number; owner_id: number; proposer_id: number; status: string; owner_done: number; proposer_done: number; dispute: string; dispute_by: number | null }
+export const clp = (n: number) => '$' + n.toLocaleString('es-CL')
+export type { Trade }
+const name = (db: Db, id: number): string => db.get('SELECT name FROM users WHERE id = ?', id)!.name
 type Body = Record<string, unknown>
 
-function load(db: Db, me: number, id: number) {
+export function load(db: Db, me: number, id: number) {
   const t = db.get<Trade>('SELECT * FROM trades WHERE id = ?', id)
   if (!t || (t.owner_id !== me && t.proposer_id !== me)) throw new ApiError(404, 'Trato no encontrado')
   return { t, role: t.owner_id === me ? 'owner' as const : 'proposer' as const, other: t.owner_id === me ? t.proposer_id : t.owner_id }
 }
-const current = (db: Db, tradeId: number) => db.get('SELECT * FROM proposals WHERE trade_id = ? ORDER BY id DESC LIMIT 1', tradeId)!
-const proposalItems = (db: Db, proposalId: number) =>
+export const current = (db: Db, tradeId: number) => db.get('SELECT * FROM proposals WHERE trade_id = ? ORDER BY id DESC LIMIT 1', tradeId)!
+export const proposalItems = (db: Db, proposalId: number) =>
   db.all('SELECT l.id, l.user_id, l.status, l.title, l.updated_at FROM proposal_items i JOIN listings l ON l.id = i.listing_id WHERE i.proposal_id = ?', proposalId)
 
 function touch(db: Db, t: Trade, actor: number) {
@@ -22,7 +26,7 @@ function touch(db: Db, t: Trade, actor: number) {
   const now = Math.max(Date.now(), (db.get(`SELECT ${other}_read_at AS t FROM trades WHERE id = ?`, t.id)?.t ?? 0) + 1)
   db.run(`UPDATE trades SET last_actor = ?, last_at = ?, ${role}_read_at = ? WHERE id = ?`, actor, now, now, t.id)
 }
-function event(db: Db, t: Trade, actor: number, body: string) {
+export function event(db: Db, t: Trade, actor: number, body: string) {
   db.run(`INSERT INTO messages (trade_id, user_id, kind, body, created_at) VALUES (?,?,'event',?,?)`, t.id, actor, body, Date.now())
   touch(db, t, actor)
 }
@@ -46,6 +50,8 @@ function addProposal(db: Db, t: Trade, me: number, other: number, b: Body) {
     t.id, me, cash, cashFrom, text(b, 'message', 'Mensaje', 600), Date.now())
   for (const l of ids) db.run('INSERT INTO proposal_items VALUES (?,?)', id, l)
   touch(db, t, me)
+  const first = db.get('SELECT count(*) AS n FROM proposals WHERE trade_id = ?', t.id)!.n === 1
+  notify(db, other, t.id, first ? `${name(db, me)} te hizo una oferta` : `${name(db, me)} cambió la propuesta`, `Por ${db.get('SELECT title FROM listings WHERE id = ?', t.listing_id)!.title}`)
 }
 
 export function createTrade(db: Db, me: number, b: Body): number {
@@ -80,7 +86,7 @@ export function counter(db: Db, me: number, id: number, b: Body) {
 
 export function accept(db: Db, me: number, id: number, b: Body) {
   db.tx(() => {
-    const { t } = load(db, me, id)
+    const { t, other } = load(db, me, id)
     const p = current(db, id)
     if (t.status !== 'pending') throw new ApiError(409, 'Este trato ya no está abierto')
     if (p.id !== b.proposal_id) throw new ApiError(409, 'Hay una propuesta más nueva. Revísala antes de aceptar.')
@@ -93,42 +99,73 @@ export function accept(db: Db, me: number, id: number, b: Body) {
     for (const l of items) db.run(`UPDATE listings SET status = 'reserved' WHERE id = ?`, l.id)
     db.run(`UPDATE trades SET status = 'accepted' WHERE id = ?`, id)
     event(db, t, me, 'accepted')
+    notify(db, other, id, `¡${kindOfDeal(items)} acordado!`, p.cash ? 'Sigue con el pago y la entrega.' : 'Sigue con la entrega.')
   })
 }
 
 /** Rechazar, retirar la oferta o deshacer un trato ya aceptado. */
 export function close(db: Db, me: number, id: number) {
   db.tx(() => {
-    const { t } = load(db, me, id)
+    const { t, other } = load(db, me, id)
     const p = current(db, id)
     if (t.status === 'accepted') {
-      for (const l of proposalItems(db, p.id)) db.run(`UPDATE listings SET status = 'active' WHERE id = ? AND status = 'reserved'`, l.id)
+      if (t.dispute) throw new ApiError(409, 'El trato está en revisión por un problema informado')
+      if (t.owner_done || t.proposer_done || db.get(`SELECT 1 FROM shipments WHERE trade_id = ? AND method <> 'persona'`, id))
+        throw new ApiError(409, 'Ya hay una entrega en curso. Si algo salió mal, informa un problema.')
+      release(db, t, me)
+      notify(db, other, id, `${name(db, me)} canceló el trato`, 'Si había un pago retenido, se devuelve.')
+      return
     } else if (t.status !== 'pending') throw new ApiError(409, 'Este trato ya está cerrado')
     const status = t.status === 'pending' && p.author_id !== me ? 'rejected' : 'cancelled'
     db.run('UPDATE trades SET status = ? WHERE id = ?', status, id)
     event(db, t, me, status)
+    notify(db, other, id, `${name(db, me)} ${status === 'rejected' ? 'rechazó tu propuesta' : 'retiró su oferta'}`)
   })
 }
+/** Anula un trato aceptado: libera las publicaciones y devuelve el pago retenido. */
+export function release(db: Db, t: Trade, actor: number) {
+  for (const l of proposalItems(db, current(db, t.id).id)) db.run(`UPDATE listings SET status = 'active' WHERE id = ? AND status = 'reserved'`, l.id)
+  db.run(`UPDATE payments SET status = 'refunded', updated_at = ? WHERE trade_id = ? AND status = 'held'`, Date.now(), t.id)
+  db.run(`UPDATE trades SET status = 'cancelled' WHERE id = ?`, t.id)
+  event(db, t, actor, 'cancelled')
+}
+const kindOfDeal = (items: Record<string, any>[]) => new Set(items.map(i => i.user_id)).size > 1 ? 'Intercambio' : 'Venta'
 
-/** Cada parte confirma que recibió lo suyo; con ambas, el trato termina. */
+/** Cada parte da su conformidad; con ambas, el trato termina y se libera el pago. */
 export function complete(db: Db, me: number, id: number) {
   db.tx(() => {
-    const { t, role } = load(db, me, id)
+    const { t, role, other } = load(db, me, id)
     if (t.status !== 'accepted') throw new ApiError(409, 'Solo se puede confirmar un trato aceptado')
+    if (t.dispute) throw new ApiError(409, 'El trato está en revisión por un problema informado')
     if (t[`${role}_done`]) throw new ApiError(409, 'Ya confirmaste este trato')
+    const p = current(db, id)
+    if (p.cash && !db.get(`SELECT 1 FROM payments WHERE trade_id = ? AND status = 'held'`, id)) throw new ApiError(409, 'Falta que se haga el pago')
+    for (const sender of new Set(proposalItems(db, p.id).map(l => l.user_id)))
+      if (!db.get('SELECT 1 FROM shipments WHERE trade_id = ? AND user_id = ?', id, sender))
+        throw new ApiError(409, sender === me ? 'Primero registra cómo entregaste lo tuyo' : 'La otra persona todavía no registra su entrega')
     db.run(`UPDATE trades SET ${role}_done = 1 WHERE id = ?`, id)
     event(db, t, me, 'received')
-    if (!t[role === 'owner' ? 'proposer_done' : 'owner_done']) return
-    db.run(`UPDATE trades SET status = 'completed' WHERE id = ?`, id)
-    event(db, t, me, 'completed')
-    for (const l of proposalItems(db, current(db, id).id)) {
-      db.run(`UPDATE listings SET status = 'traded' WHERE id = ?`, l.id)
-      for (const o of db.all<Trade>(`SELECT * FROM trades WHERE listing_id = ? AND status = 'pending'`, l.id)) {
-        db.run(`UPDATE trades SET status = 'cancelled' WHERE id = ?`, o.id)
-        event(db, o, l.user_id, 'gone')
-      }
-    }
+    if (t[role === 'owner' ? 'proposer_done' : 'owner_done']) finish(db, t, me)
+    else notify(db, other, id, `${name(db, me)} dio su conformidad`, 'Falta la tuya para cerrar el trato.')
   })
+}
+export function finish(db: Db, t: Trade, actor: number) {
+  db.run(`UPDATE trades SET status = 'completed' WHERE id = ?`, t.id)
+  event(db, t, actor, 'completed')
+  const items = proposalItems(db, current(db, t.id).id), sale = kindOfDeal(items) === 'Venta'
+  for (const l of items) {
+    db.run(`UPDATE listings SET status = 'traded' WHERE id = ?`, l.id)
+    notify(db, l.user_id, t.id, `${sale ? 'Vendiste' : 'Intercambiaste'} ${l.title}`, 'El trato quedó completado.')
+    for (const o of db.all<Trade>(`SELECT * FROM trades WHERE listing_id = ? AND status = 'pending'`, l.id)) {
+      db.run(`UPDATE trades SET status = 'cancelled' WHERE id = ?`, o.id)
+      event(db, o, l.user_id, 'gone')
+      notify(db, o.proposer_id, o.id, `${l.title} ya no está disponible`)
+    }
+  }
+  const pay = db.get(`SELECT payee_id, amount FROM payments WHERE trade_id = ? AND status = 'held'`, t.id)
+  if (!pay) return
+  db.run(`UPDATE payments SET status = 'released', updated_at = ? WHERE trade_id = ?`, Date.now(), t.id)
+  notify(db, pay.payee_id, t.id, `Se liberó tu pago de ${clp(pay.amount)}`)
 }
 
 export function say(db: Db, me: number, id: number, b: Body) {
@@ -137,6 +174,9 @@ export function say(db: Db, me: number, id: number, b: Body) {
   db.tx(() => {
     db.run(`INSERT INTO messages (trade_id, user_id, kind, body, created_at) VALUES (?,?,'text',?,?)`, id, me, text(b, 'body', 'mensaje', 1000, 1), Date.now())
     touch(db, t, me)
+    // Un aviso por conversación hasta que lo lea.
+    const other = t.owner_id === me ? t.proposer_id : t.owner_id, title = `Mensaje de ${name(db, me)}`
+    if (!db.get('SELECT 1 FROM notifications WHERE user_id = ? AND trade_id = ? AND title = ? AND read_at = 0', other, id, title)) notify(db, other, id, title)
   })
 }
 
@@ -159,13 +199,21 @@ function present(db: Db, p: any) {
 export function getTrade(db: Db, me: number, id: number) {
   const { t, role, other } = load(db, me, id)
   db.run(`UPDATE trades SET ${role}_read_at = max(?, last_at) WHERE id = ?`, Date.now(), id)
+  db.run('UPDATE notifications SET read_at = ? WHERE user_id = ? AND trade_id = ? AND read_at = 0', Date.now(), me, id)
+  const open = t.status === 'accepted' || t.status === 'completed'
+  const address = (user: number): string => open ? db.get('SELECT address FROM addresses WHERE trade_id = ? AND user_id = ?', id, user)?.address ?? '' : ''
   const proposals = db.all('SELECT * FROM proposals WHERE trade_id = ? ORDER BY id', id).map(p => present(db, p))
   return {
     id, status: t.status, role, listing_id: t.listing_id, proposals,
     my_turn: t.status === 'pending' && proposals.at(-1)!.author_id !== me,
     i_done: !!t[`${role}_done`], they_done: !!t[role === 'owner' ? 'proposer_done' : 'owner_done'],
     i_rated: !!db.get('SELECT 1 FROM ratings WHERE trade_id = ? AND from_id = ?', id, me),
-    other: db.get('SELECT id, name, region, comuna FROM users WHERE id = ?', other),
+    // El teléfono y la dirección solo se comparten una vez cerrado el acuerdo.
+    other: db.get(`SELECT id, name, region, comuna${open ? ', phone' : ''} FROM users WHERE id = ?`, other),
+    payment: db.get('SELECT payer_id, amount, status FROM payments WHERE trade_id = ?', id) ?? null,
+    shipments: db.all('SELECT user_id, method, tracking, sent_at FROM shipments WHERE trade_id = ?', id),
+    my_address: address(me), their_address: address(other),
+    dispute: t.dispute ? { reason: t.dispute, mine: t.dispute_by === me } : null,
     messages: db.all('SELECT id, user_id, kind, body, created_at FROM messages WHERE trade_id = ? ORDER BY id', id),
   }
 }

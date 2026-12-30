@@ -20,7 +20,7 @@ export function ListingPage() {
     {l.photos.length > 1 && <div className="thumbs">{l.photos.map((n, i) => <button key={n} className={i === photo ? 'on' : ''} aria-label={`Ver foto ${i + 1}`} onClick={() => setPhoto(i)}><img src={net.photo(n)} alt="" /></button>)}</div>}
     <div className="info">
       <h1>{l.title}</h1>
-      <p className="muted">{l.kind === 'game' && `${p.name} · `}{CONDITION[l.condition]} · {COMPLETE[l.kind][l.completeness]}</p>
+      <p className="muted">{l.kind !== 'console' && `${p.name} · `}{CONDITION[l.condition]} · {COMPLETE[l.kind][l.completeness]}</p>
       <Terms l={l} />
       {(l.i_want || l.they_want) && <p className="hit"><Icon n="heart" s={16} />{l.i_want ? 'Está en tu lista' : `${l.user_name} busca tu ${l.they_want}`}</p>}
       {l.description && <p className="pre">{l.description}</p>}

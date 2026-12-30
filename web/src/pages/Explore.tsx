@@ -3,7 +3,8 @@ import { Link, useSearchParams } from 'react-router-dom'
 import { REGIONS, api, useDebounced, useRemoteChange, useSession, type Listing } from '../lib.ts'
 import { Empty, Err, Icon, Items, Loading } from '../ui.tsx'
 
-const FILTERS = ['q', 'platform', 'kind', 'region', 'accepts', 'match']
+const FILTERS = ['q', 'platform', 'family', 'kind', 'region', 'accepts', 'match']
+const FAMILIES: [string, string][] = [['sony', 'PlayStation'], ['microsoft', 'Xbox'], ['nintendo', 'Nintendo'], ['retro', 'Retro']]
 export function Explore() {
   const { me, platforms } = useSession()
   const [params, setParams] = useSearchParams()
@@ -28,11 +29,13 @@ export function Explore() {
   const [open, setOpen] = useState(active)
   const tab = (label: string, on: boolean, to: Record<string, string>) => <button aria-pressed={on} onClick={() => setParams(p => { p.delete('kind'); p.delete('match'); for (const k in to) p.set(k, to[k]); return p }, { replace: true })}>{label}</button>
   return <>
-    <h1 className="sr">Explorar</h1>
-    <div className="searchbar"><Icon n="search" s={20} /><input type="search" value={q} onChange={e => setQ(e.target.value)} placeholder="Buscar juego o consola" aria-label="Buscar publicaciones" />
+    <div className="hero"><h1>Cambia. Vende.<br /><em>Sigue jugando.</em></h1></div>
+    <div className="families" role="group" aria-label="Familia de consola">{FAMILIES.map(([v, t]) => { const on = params.get('family') === v
+      return <button key={v} className={v} aria-pressed={on} onClick={() => put('family', on ? '' : v)}>{t}</button> })}</div>
+    <div className="searchbar"><Icon n="search" s={20} /><input type="search" value={q} onChange={e => setQ(e.target.value)} placeholder="Buscar juego, consola o accesorio" aria-label="Buscar publicaciones" />
       <button className={`icon ${active ? 'on' : ''}`} aria-label="Filtros" aria-expanded={open} onClick={() => setOpen(!open)}><Icon n="sliders" /></button></div>
     <div className="tabs" role="group" aria-label="Qué mostrar">
-      {tab('Todo', !kind && !match, {})}{tab('Juegos', kind === 'game', { kind: 'game' })}{tab('Consolas', kind === 'console', { kind: 'console' })}{me && tab('Para ti', match, { match: '1' })}
+      {tab('Todo', !kind && !match, {})}{tab('Juegos', kind === 'game', { kind: 'game' })}{tab('Consolas', kind === 'console', { kind: 'console' })}{tab('Accesorios', kind === 'accessory', { kind: 'accessory' })}{me && tab('Para ti', match, { match: '1' })}
     </div>
     {open && <div className="filters">
       {sel('platform', 'Consola', 'Todas las consolas', platforms.map(p => [p.id, p.name]))}

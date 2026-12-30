@@ -25,7 +25,7 @@ CREATE TABLE IF NOT EXISTS wishes (
 CREATE UNIQUE INDEX IF NOT EXISTS wishes_once ON wishes(user_id, kind, platform, IFNULL(game_id, ''));
 CREATE TABLE IF NOT EXISTS listings (
   id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-  kind TEXT NOT NULL CHECK (kind IN ('game','console')), platform TEXT NOT NULL, game_id TEXT REFERENCES games(id),
+  kind TEXT NOT NULL CHECK (kind IN ('game','console','accessory')), platform TEXT NOT NULL, game_id TEXT REFERENCES games(id),
   title TEXT NOT NULL, norm TEXT NOT NULL, condition TEXT NOT NULL, completeness TEXT NOT NULL,
   description TEXT NOT NULL DEFAULT '', wants TEXT NOT NULL DEFAULT '',
   accepts_trade INTEGER NOT NULL, accepts_money INTEGER NOT NULL, price INTEGER,
@@ -60,6 +60,16 @@ CREATE TABLE IF NOT EXISTS ratings (
   stars INTEGER NOT NULL CHECK (stars BETWEEN 1 AND 5), comment TEXT NOT NULL DEFAULT '', created_at INTEGER NOT NULL,
   PRIMARY KEY (trade_id, from_id));
 CREATE INDEX IF NOT EXISTS ratings_to ON ratings(to_id);
+CREATE TABLE IF NOT EXISTS notifications (
+  id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, trade_id INTEGER REFERENCES trades(id) ON DELETE CASCADE,
+  title TEXT NOT NULL, body TEXT NOT NULL DEFAULT '', created_at INTEGER NOT NULL, read_at INTEGER NOT NULL DEFAULT 0);
+CREATE INDEX IF NOT EXISTS notifications_user ON notifications(user_id, read_at);
+CREATE TABLE IF NOT EXISTS payments (
+  trade_id INTEGER PRIMARY KEY REFERENCES trades(id), payer_id INTEGER NOT NULL, payee_id INTEGER NOT NULL, amount INTEGER NOT NULL CHECK (amount > 0),
+  status TEXT NOT NULL CHECK (status IN ('held','released','refunded')), created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS addresses (trade_id INTEGER NOT NULL REFERENCES trades(id) ON DELETE CASCADE, user_id INTEGER NOT NULL, address TEXT NOT NULL, PRIMARY KEY (trade_id, user_id));
+CREATE TABLE IF NOT EXISTS shipments (trade_id INTEGER NOT NULL REFERENCES trades(id) ON DELETE CASCADE, user_id INTEGER NOT NULL, method TEXT NOT NULL,
+  tracking TEXT NOT NULL DEFAULT '', sent_at INTEGER NOT NULL, PRIMARY KEY (trade_id, user_id));
 `
 type Row = Record<string, any>
 export type Db = ReturnType<typeof attach>
@@ -67,6 +77,9 @@ export type Db = ReturnType<typeof attach>
 export function attach(raw: RawDb) {
   raw.exec('PRAGMA foreign_keys = ON;')
   raw.exec(SCHEMA)
+  // Columnas agregadas después de la primera versión.
+  for (const [table, column, type] of [['users', 'phone', "TEXT NOT NULL DEFAULT ''"], ['trades', 'dispute', "TEXT NOT NULL DEFAULT ''"], ['trades', 'dispute_by', 'INTEGER']])
+    if (!raw.prepare(`SELECT 1 FROM pragma_table_info('${table}') WHERE name = '${column}'`).get()) raw.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${type}`)
   let depth = 0
   return {
     raw,

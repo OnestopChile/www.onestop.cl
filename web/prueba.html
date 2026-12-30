@@ -8,7 +8,7 @@
 <style id="marco">
 * { box-sizing: border-box; min-width: 0 }
 html { color-scheme: light }
-body { margin: 0; background: #ffd400; color: #12151c; font: 16px/1.5 Archivo, system-ui, sans-serif }
+body { margin: 0; background: #090a12; color: #f1f3ff; font: 16px/1.5 Archivo, system-ui, sans-serif }
 header { display: flex; flex-wrap: wrap; gap: 10px 20px; align-items: center; justify-content: space-between; padding: 14px 24px }
 h1 { margin: 0; font-size: 1.45rem; font-weight: 850; font-stretch: 118%; line-height: 1.1; letter-spacing: -.02em }
 .tools { display: flex; flex-wrap: wrap; gap: 10px }
@@ -18,8 +18,8 @@ button[aria-pressed=true] { background: #fff; color: #12151c }
 #reset, #una { background: #fff; color: #12151c; min-height: 46px; border-radius: 10px }
 :focus-visible { outline: 3px solid #1f4fd8; outline-offset: 2px }
 #stage { display: flex; justify-content: center; gap: 36px; padding: 6px 20px 34px }
-.phone { flex: none; background: #12151c; border-radius: 44px; padding: 11px }
-.screen { overflow: hidden; border-radius: 34px; background: #fff }
+.phone { flex: none; background: #1a1d2c; box-shadow: 0 0 40px #2ee6e033; border-radius: 44px; padding: 11px }
+.screen { overflow: hidden; border-radius: 34px; background: #090a12 }
 iframe { display: block; border: 0; transform-origin: 0 0 }
 section { background: #12151c; color: #f1f3f6; padding: 34px 24px 44px }
 h2 { margin: 0 auto 18px; max-width: 1080px; font-size: 1.5rem; font-weight: 800; font-stretch: 112%; line-height: 1.1 }
@@ -42,8 +42,8 @@ section p { max-width: 1080px; margin: 26px auto 0; color: #b9c0cc }
       <button data-w="360" data-h="640" aria-pressed="false">Pantalla chica</button>
     </div>
     <div class="seg" role="group" aria-label="Apariencia" id="look">
-      <button data-look="light" aria-pressed="true">Claro</button>
-      <button data-look="dark" aria-pressed="false">Oscuro</button>
+      <button data-look="dark" aria-pressed="true">Oscuro</button>
+      <button data-look="light" aria-pressed="false">Claro</button>
     </div>
     <button id="una">Ver sin marco</button>
     <button id="reset">Empezar de nuevo</button>
@@ -53,9 +53,10 @@ section p { max-width: 1080px; margin: 26px auto 0; color: #b9c0cc }
 <section>
   <h2>Prueba la app completa</h2>
   <ol>
-    <li><b>Sigue el tutorial</b>El teléfono de la izquierda parte como recién instalado. Para repetirlo, toca “Empezar de nuevo”.</li>
+    <li><b>Crea la cuenta</b>El teléfono de la izquierda parte como recién instalado: tutorial y registro. Abajo puedes entrar como Cata.</li>
     <li><b>Pide algo extra</b>Cata tiene un aviso en Tratos. Ábrelo, toca “Pedir más”, marca Crash Bandicoot y envía la propuesta.</li>
     <li><b>Mira el otro lado</b>El aviso aparece al instante en el teléfono de Nico. Abre el trato y acéptalo.</li>
+    <li><b>Paga y entrega</b>Acepta el trato, paga (es de prueba), elige cómo se entrega y da la conformidad en ambos teléfonos.</li>
     <li><b>Publica un juego</b>Publícalo en un teléfono y búscalo en Explorar del otro.</li>
   </ol>
   <p>Las personas y publicaciones son de ejemplo. Todo vuelve al inicio al recargar esta página.</p>
@@ -65,7 +66,7 @@ section p { max-width: 1080px; margin: 26px auto 0; color: #b9c0cc }
 <script>
 {
   const $ = id => document.getElementById(id), stage = $('stage')
-  let w = 390, h = 844, look = 'light', timer
+  let w = 390, h = 844, look = 'dark', timer
   // Muestra cualquier falla en pantalla, para no dejar nunca una página vacía.
   const fail = e => {
     const why = e && (e.message || (e.reason && (e.reason.message || e.reason)) || e)

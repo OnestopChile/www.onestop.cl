@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { CONDITION, HttpError, STATUS, ago, api, clp, place, useApi, useRemoteChange, useSession, type Listing, type Profile, type Trade, type TradeRow } from '../lib.ts'
 import { Choice, Cover, Empty, Err, Icon, Loading, Table, ask } from '../ui.tsx'
+import { Deal } from './Deal.tsx'
 import { Money } from './Publish.tsx'
 
 const Status = ({ t }: { t: { status: Trade['status']; my_turn: boolean } }) =>
@@ -89,7 +90,9 @@ export function CounterPage() {
 // ---------- Trato ----------
 const EVENT: Record<string, [string, string]> = {
   accepted: ['Aceptaste el trato', 'aceptó el trato'], rejected: ['Rechazaste la propuesta', 'rechazó la propuesta'], cancelled: ['Cancelaste el trato', 'canceló el trato'],
-  received: ['Confirmaste que recibiste lo tuyo', 'confirmó que recibió lo suyo'], completed: ['Trato completado', 'completó el trato'], gone: ['Se cerró: ya lo intercambiaste con otra persona', 'ya intercambió lo publicado con otra persona'],
+  received: ['Diste tu conformidad', 'dio su conformidad'], paid: ['Pagaste: el dinero quedó retenido', 'pagó: el dinero quedó retenido'],
+  address: ['Indicaste tu dirección', 'indicó su dirección'], shipped: ['Registraste tu envío', 'registró su envío'], meet: ['Elegiste entregar en persona', 'eligió entregar en persona'],
+  dispute: ['Informaste un problema', 'informó un problema'], solved: ['Retiraste el problema', 'retiró el problema'], completed: ['Trato completado', 'completó el trato'], gone: ['Se cerró: ya lo intercambiaste con otra persona', 'ya intercambió lo publicado con otra persona'],
 }
 export function TradePage() {
   const { id } = useParams(), { me, refresh } = useSession()
@@ -121,9 +124,8 @@ export function TradePage() {
       <Link className="btn" data-tour="pedir" to="contraoferta">Pedir más</Link>
       <button className="btn ghost" disabled={busy} onClick={async () => { if (await ask('¿Rechazar esta propuesta? El trato se cierra.', 'Rechazar')) act('close') }}>Rechazar</button></div>}
     {t.status === 'pending' && !t.my_turn && <div className="actions main"><Link className="btn ghost" to="contraoferta">Mejorar mi propuesta</Link><button className="btn ghost" disabled={busy} onClick={async () => { if (await ask('¿Retirar tu propuesta? El trato se cierra.', 'Retirar')) act('close') }}>Retirar</button></div>}
-    {t.status === 'accepted' && <div className="note"><b>¡Hay trato!</b> Coordinen por mensaje. El dinero se paga directo entre ustedes, no por la app. Júntense en un lugar público y prueben todo.
-      <div className="actions">{t.i_done ? <span>Confirmaste. Falta que {name} confirme.</span> : <button className="btn cta" disabled={busy} onClick={async () => { if (await ask('Confirma solo si ya tienes todo en tus manos.', 'Sí, lo tengo')) act('complete') }}>Ya recibí lo mío</button>}
-        <button className="btn ghost" disabled={busy} onClick={async () => { if (await ask('¿Cancelar el trato? Las publicaciones vuelven a quedar disponibles.', 'Cancelar trato')) act('close') }}>Cancelar trato</button></div></div>}
+    {t.status === 'accepted' && <Deal t={t} me={me!.id} act={act} busy={busy} />}
+    {t.status === 'completed' && <p className="note">Trato completado.{t.payment?.status === 'released' && ` El pago de ${clp(t.payment.amount)} fue liberado.`}</p>}
     {t.status === 'completed' && !t.i_rated && <Rate name={name} onSend={b => act('rating', b)} />}
     <section><h2>Mensajes</h2><ol className="feed">{feed.map(f => 'p' in f && f.p
       ? <li key={f.k} className="ev"><b>{f.p.author_id === me!.id ? 'Tú' : name}</b> {f.n === 0 ? (f.p.author_id === me!.id ? 'hiciste' : 'hizo') + ' la primera oferta' : (f.p.author_id === me!.id ? 'enviaste' : 'envió') + ' una nueva propuesta'}: {summary(f.p, me!.id)}{f.p.message && f.p !== p && <> “{f.p.message}”</>} <small>· {ago(f.at)}</small></li>

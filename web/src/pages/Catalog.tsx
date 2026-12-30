@@ -30,7 +30,8 @@ export function Catalog() {
     <Link className="back" to="/catalogo"><Icon n="back" s={18} />Consolas</Link>
     <div className="platform-head"><Cover l={{ platform: p.id, title: p.name, kind: 'console' }} size="lg" /><h1>{p.name}</h1>
       <p className="muted">{p.year}{p.games > 0 && ` · ${p.games.toLocaleString('es-CL')} juegos`}</p>
-      <div className="actions">{want(null, p.name, true)}<Link className="btn ghost" to={`/publicar?tipo=console&consola=${p.id}`}>La tengo</Link></div></div>
+      <div className="actions">{want(null, p.name, true)}<Link className="btn ghost" to={`/publicar?tipo=console&consola=${p.id}`}>La tengo</Link></div>
+      <Link className="link" to={`/publicar?tipo=accessory&consola=${p.id}`}>Publicar un accesorio de {p.short}</Link></div>
     <Err>{error}</Err>
     <GameList platform={p} onPick={game => nav('?juego', { state: { game } })} end={g => want(g.id, g.title)} />
     {open && <Sheet label={open.title}><div className="detail"><Cover l={{ ...open, kind: 'game' }} size="lg" /><div className="info"><h1>{open.title}</h1><p className="muted">{p.name}{open.year && ` · ${open.year}`}</p>

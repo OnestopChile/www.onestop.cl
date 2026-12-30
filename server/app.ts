@@ -6,16 +6,25 @@ import type { Db } from './store.ts'
 import { ApiError, bad, oneOf, text } from './errors.ts'
 import { createListing, findListings, getListing, searchGames, setListingStatus, updateListing } from './listings.ts'
 import { platformById, platforms } from './platforms.ts'
+import * as checkout from './checkout.ts'
+import { alertCount, latestAlert, listAlerts, readAlerts } from './notify.ts'
 import * as trades from './trades.ts'
 
 type Env = { Variables: { me: number | null } }
 export type Photos = { save(name: string, data: Uint8Array<ArrayBuffer>): Promise<void>; read(name: string): Promise<Uint8Array<ArrayBuffer> | null>; has(name: string): boolean }
-type Options = { photos: Photos; secureCookies: boolean; clientIp?: (c: Context) => string; counts?: Map<string, number> }
+type Options = { photos: Photos; secureCookies: boolean; testPayments?: boolean; clientIp?: (c: Context) => string; counts?: Map<string, number> }
 const COOKIE = 'sesion'
 // Orígenes de la app instalada (Android y iPhone). Usan token en vez de cookie.
 const APP_ORIGINS = ['https://localhost', 'capacitor://localhost']
 const MAX_PHOTO = 4 * 1024 * 1024
 const tokenOf = (c: Context) => c.req.header('authorization')?.replace(/^Bearer /, '') ?? getCookie(c, COOKIE)
+/** Teléfono obligatorio. Un celular chileno de 9 dígitos se guarda con +56. */
+function phoneOf(b: Record<string, unknown>) {
+  const raw = text(b, 'phone', 'Teléfono', 30, 1).replace(/[\s().-]/g, '')
+  const phone = /^9\d{8}$/.test(raw) ? `+56${raw}` : /^569\d{8}$/.test(raw) ? `+${raw}` : raw
+  if (!/^\+\d{8,15}$/.test(phone)) throw bad('Revisa el teléfono, por ejemplo +56 9 1234 5678')
+  return phone
+}
 const int = (v: string | undefined, dflt: number, max: number) => Math.min(Math.max(Math.trunc(Number(v)) || dflt, 0), max)
 
 export function createApp(db: Db, opt: Options) {
@@ -78,18 +87,19 @@ export function createApp(db: Db, opt: Options) {
   app.get('/api/me', c => {
     const me = c.get('me')
     if (!me) return c.json({ user: null })
-    return c.json({ user: { ...profile(me), email: db.get('SELECT email FROM users WHERE id = ?', me)!.email }, unread: trades.unreadCount(db, me) })
+    return c.json({ user: { ...profile(me), ...db.get<Record<string, string>>('SELECT email, phone FROM users WHERE id = ?', me)! }, unread: trades.unreadCount(db, me), alerts: alertCount(db, me), latest: latestAlert(db, me) })
   })
   app.post('/api/register', async c => {
     const b = await body(c)
     const email = text(b, 'email', 'Correo', 200, 1).toLowerCase()
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw bad('Revisa el correo')
+    const phone = phoneOf(b)
     const name = text(b, 'name', 'Nombre', 40, 2), region = text(b, 'region', 'Región', 60), comuna = text(b, 'comuna', 'Comuna', 60)
     if (typeof b.password !== 'string' || b.password.length < 8 || b.password.length > 200) throw bad('La contraseña necesita al menos 8 caracteres')
     if (!signupLimit(ip(c))) throw new ApiError(429, 'Demasiadas cuentas nuevas desde tu conexión. Intenta más tarde.')
     const hash = await hashPassword(b.password)
     if (db.get('SELECT 1 FROM users WHERE email = ?', email)) throw new ApiError(409, 'Ya existe una cuenta con ese correo')
-    return start(c, db.insert('INSERT INTO users (email, password, name, region, comuna, created_at) VALUES (?,?,?,?,?,?)', email, hash, name, region, comuna, Date.now()))
+    return start(c, db.insert('INSERT INTO users (email, password, name, phone, region, comuna, created_at) VALUES (?,?,?,?,?,?,?)', email, hash, name, phone, region, comuna, Date.now()))
   })
   app.post('/api/login', async c => {
     const b = await body(c)
@@ -102,8 +112,8 @@ export function createApp(db: Db, opt: Options) {
   app.post('/api/logout', c => { endSession(db, tokenOf(c)); deleteCookie(c, COOKIE, { path: '/' }); return c.json({ ok: true }) })
   app.patch('/api/me', async c => {
     const me = auth(c), b = await body(c)
-    db.run('UPDATE users SET name = ?, region = ?, comuna = ?, bio = ? WHERE id = ?',
-      text(b, 'name', 'Nombre', 40, 2), text(b, 'region', 'Región', 60), text(b, 'comuna', 'Comuna', 60), text(b, 'bio', 'Tus gustos', 800), me)
+    db.run('UPDATE users SET name = ?, phone = ?, region = ?, comuna = ?, bio = ? WHERE id = ?',
+      text(b, 'name', 'Nombre', 40, 2), phoneOf(b), text(b, 'region', 'Región', 60), text(b, 'comuna', 'Comuna', 60), text(b, 'bio', 'Tus gustos', 800), me)
     return c.json({ ok: true })
   })
   app.post('/api/wishes', async c => {
@@ -134,7 +144,7 @@ export function createApp(db: Db, opt: Options) {
   app.get('/api/listings', c => {
     const q = c.req.query()
     return c.json(findListings(db, c.get('me'), {
-      q: q.q?.slice(0, 100), platform: q.platform, kind: q.kind, region: q.region, accepts: q.accepts,
+      q: q.q?.slice(0, 100), platform: q.platform, family: q.family, kind: q.kind, region: q.region, accepts: q.accepts,
       match: q.match === '1' && !!c.get('me'), before: int(q.before, 0, Number.MAX_SAFE_INTEGER), limit: 24,
     }))
   })
@@ -170,14 +180,21 @@ export function createApp(db: Db, opt: Options) {
     return c.body(buf, 200, { 'Content-Type': m[1] === 'jpg' ? 'image/jpeg' : `image/${m[1]}`, 'Cache-Control': 'public, max-age=31536000, immutable' })
   })
 
+  // ----- Avisos -----
+  app.get('/api/notifications', c => c.json(listAlerts(db, auth(c))))
+  app.post('/api/notifications/read', c => { readAlerts(db, auth(c)); return c.json({ ok: true }) })
+
   // ----- Tratos -----
   app.get('/api/trades', c => c.json(trades.listTrades(db, auth(c))))
   app.post('/api/trades', async c => c.json({ id: trades.createTrade(db, auth(c), await body(c)) }))
-  app.get('/api/trades/:id', c => c.json(trades.getTrade(db, auth(c), id(c))))
+  const view = (me: number, trade: number) => ({ ...trades.getTrade(db, me, trade), test_payments: !!opt.testPayments })
+  app.get('/api/trades/:id', c => c.json(view(auth(c), id(c))))
   const action = (path: string, fn: (db: Db, me: number, id: number, b: Record<string, unknown>) => void) =>
-    app.post(`/api/trades/:id/${path}`, async c => { const me = auth(c); fn(db, me, id(c), await body(c)); return c.json(trades.getTrade(db, me, id(c))) })
+    app.post(`/api/trades/:id/${path}`, async c => { const me = auth(c); fn(db, me, id(c), await body(c)); return c.json(view(me, id(c))) })
   action('counter', trades.counter); action('accept', trades.accept); action('close', trades.close)
   action('complete', trades.complete); action('messages', trades.say); action('rating', trades.rate)
+  action('pay', (db, me, id) => checkout.pay(db, me, id, !!opt.testPayments))
+  action('address', checkout.setAddress); action('ship', checkout.ship); action('dispute', checkout.dispute); action('solved', checkout.withdrawDispute)
 
   app.all('/api/*', c => c.json({ error: 'No encontrado' }, 404))
   return app

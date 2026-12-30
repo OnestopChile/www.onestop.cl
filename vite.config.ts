@@ -18,7 +18,7 @@ export default defineConfig(({ mode, command }) => {
     optimizeDeps: { exclude: ['@sqlite.org/sqlite-wasm'] },
     build: { outDir: embed ? '../dist-enlace' : native ? '../dist-app' : '../dist', emptyOutDir: true,
       // El ambiente de prueba se junta en una sola página (scripts/build-enlace.ts).
-      ...(embed && { assetsInlineLimit: (f: string) => f.endsWith('.woff2'), rollupOptions: { output: { inlineDynamicImports: true } } }) },
+      ...(embed && { assetsInlineLimit: (f: string) => /\.(woff2|webp)$/.test(f), rollupOptions: { output: { inlineDynamicImports: true } } }) },
     // El proxy conserva el Host para que el control de origen del servidor funcione en desarrollo.
     server: { proxy: { '/api': { target: 'http://localhost:3000', changeOrigin: false }, '/fotos': { target: 'http://localhost:3000', changeOrigin: false } } },
   }

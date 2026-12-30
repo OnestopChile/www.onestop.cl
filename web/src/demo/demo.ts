@@ -72,7 +72,7 @@ async function createServer(): Promise<Server> {
   db.tx(() => seedDemo(db, 'demo'))
   const photos = new Map<string, string>()
   const app = createApp(db, {
-    secureCookies: false, counts,
+    secureCookies: false, testPayments: true, counts,
     photos: { has: n => photos.has(n), read: async () => null, save: async (n, d) => { photos.set(n, URL.createObjectURL(new Blob([d]))) } },
   })
   return {
@@ -88,7 +88,8 @@ async function createServer(): Promise<Server> {
 export async function startDemo() {
   // En el ambiente de prueba los dos teléfonos son marcos de una misma página y comparten un solo servidor.
   const server = await (stage.gms4all ??= createServer())
-  setToken(stage === window ? '1' : window.name.slice(4))
+  // El primer teléfono parte como recién instalado (sin cuenta); el segundo ya es Nico.
+  setToken(window.name === 'g4a-2' ? '2' : null)
   net.photo = server.photo
   net.fetch = async (path, init) => {
     const headers = new Headers(init.headers)

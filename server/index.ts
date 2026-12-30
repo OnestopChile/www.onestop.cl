@@ -12,6 +12,8 @@ const db = openDb(`${dir}/gms4all.db`, 'data/catalog.tsv.gz')
 const app = createApp(db, {
   photos: diskPhotos(`${dir}/fotos`),
   secureCookies: prod && process.env.INSECURE_COOKIES !== '1',
+  // Pagos de prueba (no mueven dinero) solo fuera de producción.
+  testPayments: !prod,
   // Detrás de un proxy propio, TRUST_PROXY=1 usa la última IP de X-Forwarded-For.
   clientIp: c => (process.env.TRUST_PROXY === '1' && c.req.header('x-forwarded-for')?.split(',').at(-1)?.trim()) || getConnInfo(c).remote.address || '?',
 })

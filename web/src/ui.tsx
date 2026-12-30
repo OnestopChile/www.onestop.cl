@@ -1,12 +1,14 @@
 import { useEffect, useRef, type ReactNode } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
-import { ConsoleArt, GameArt } from './Art.tsx'
-import { net, CONDITION, clp, useSession, type Listing, type Proposal } from './lib.ts'
+import { AccessoryArt, ConsoleArt, GameArt } from './Art.tsx'
+import { net, CONDITION, clp, useSession, type Kind, type Listing, type Proposal } from './lib.ts'
 
 const PATHS = {
   search: 'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14ZM16 16l5 5', shelf: 'M4 4h4v16H4zM10 4h4v16h-4zM16 5l4-1 1.5 15.5-4 .5z', plus: 'M12 4v16M4 12h16',
   swap: 'M4 8h15M15 4l4 4-4 4M20 16H5M9 12l-4 4 4 4', user: 'M12 4a4 4 0 1 0 0 8 4 4 0 0 0 0-8ZM4 21c0-4 3.5-6 8-6s8 2 8 6',
   pad: 'M7 7h10a5 5 0 0 1 4.8 6.3l-1 3.4a2.2 2.2 0 0 1-3.8.8L15 15H9l-2 2.500a2.2 2.2 0 0 1-3.8-.8l-1-3.400A5 5 0 0 1 7 7ZM8 9.500v3M6.5 11h3M15.5 11h.01M17.5 11h.01',
+  bell: 'M6 16V10a6 6 0 0 1 12 0v6l2 2H4ZM10 21h4',
+  lock: 'M6 11h12v9H6ZM9 11V8a3 3 0 0 1 6 0v3',
   sliders: 'M4 7h9M19 7h1M4 17h1M11 17h9M16 4.500a2.500 2.500 0 1 0 0 5 2.500 2.500 0 0 0 0-5ZM8 14.500a2.500 2.500 0 1 0 0 5 2.500 2.500 0 0 0 0-5Z',
   check: 'M4 12.500l5 5L20 6.5', x: 'M6 6l12 12M18 6L6 18', back: 'M15 5l-7 7 7 7', heart: 'M12 20S4 15 4 9.500A4.5 4.5 0 0 1 12 7a4.5 4.5 0 0 1 8 2.500C20 15 12 20 12 20Z', camera: 'M4 8h4l1.5-2.500h5L16 8h4v11H4zM12 10.500a3 3 0 1 0 0 6 3 3 0 0 0 0-6Z',
 }
@@ -14,9 +16,9 @@ export const Icon = ({ n, s = 22 }: { n: keyof typeof PATHS; s?: number }) =>
   <svg width={s} height={s} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" aria-hidden="true"><path d={PATHS[n]} /></svg>
 
 /** Imagen de un juego o consola: la foto del dueño o, si no hay, una ilustración propia. */
-export function Cover({ l, size = 'sm' }: { l: { platform: string; title: string; kind: 'game' | 'console'; photos?: string[] }; size?: 'sm' | 'lg' }) {
+export function Cover({ l, size = 'sm' }: { l: { platform: string; title: string; kind: Kind; photos?: string[] }; size?: 'sm' | 'lg' }) {
   const p = useSession().platform(l.platform)
-  return <span className={`cover ${size}`}>{l.photos?.[0] ? <img src={net.photo(l.photos[0])} alt="" loading="lazy" /> : l.kind === 'console' ? <ConsoleArt {...p} /> : <GameArt title={l.title} />}</span>
+  return <span className={`cover ${size}`}>{l.photos?.[0] ? <img src={net.photo(l.photos[0])} alt="" loading="lazy" /> : l.kind === 'console' ? <ConsoleArt {...p} /> : l.kind === 'accessory' ? <AccessoryArt color={p.color} title={l.title} /> : <GameArt title={l.title} />}</span>
 }
 export const Price = ({ n }: { n: number }) => <b className="price">{clp(n)}</b>
 

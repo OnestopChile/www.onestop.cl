@@ -1,6 +1,7 @@
 import type { Db } from './store.ts'
 import { ApiError, amount, bad, oneOf, text } from './errors.ts'
-import { platformById } from './platforms.ts'
+import { ACCESSORIES } from './kinds.ts'
+import { platformById, platforms } from './platforms.ts'
 import { ftsQuery, normalize, searchable } from './text.ts'
 
 type HasPhoto = (name: string) => boolean
@@ -8,8 +9,11 @@ export const CONDITIONS = ['nuevo', 'como_nuevo', 'bueno', 'con_detalles', 'para
 export const COMPLETENESS = {
   game: ['sellado', 'completo', 'sin_manual', 'solo_juego'],
   console: ['sellado', 'completo', 'sin_caja', 'solo_consola'],
+  accessory: ['sellado', 'completo', 'sin_caja'],
 } as const
 
+/** Familias de la pantalla de inicio. */
+const family = (f: string) => platforms.filter(p => f === 'retro' ? p.year < 2001 : p.maker.toLowerCase() === f).map(p => p.id)
 export function searchGames(db: Db, q: string, platform: string, limit: number, offset: number) {
   const args: (string | number)[] = []
   const f = q ? ftsQuery(q) : null
@@ -38,7 +42,7 @@ export const shape = (r: any) => ({
   ...r, photos: JSON.parse(r.photos), accepts_trade: !!r.accepts_trade, accepts_money: !!r.accepts_money,
   i_want: !!r.i_want, they_want: r.they_want ?? null,
 })
-export type Filters = { q?: string; platform?: string; kind?: string; region?: string; accepts?: string; match?: boolean; user?: number; before?: number; limit?: number }
+export type Filters = { q?: string; platform?: string; family?: string; kind?: string; region?: string; accepts?: string; match?: boolean; user?: number; before?: number; limit?: number }
 
 export function findListings(db: Db, me: number | null, f: Filters) {
   const where = [f.user && f.user === me ? `l.status IN ('active','paused','reserved')` : `l.status = 'active'`]
@@ -47,6 +51,7 @@ export function findListings(db: Db, me: number | null, f: Filters) {
   if (f.user) eq('l.user_id = ?', f.user)
   if (f.platform) eq('l.platform = ?', f.platform)
   if (f.kind) eq('l.kind = ?', f.kind)
+  if (['sony', 'microsoft', 'nintendo', 'retro'].includes(f.family ?? '')) { const ids = family(f.family!); where.push(`l.platform IN (${ids.map(() => '?')})`); args.push(...ids) }
   if (f.region) eq('u.region = ?', f.region)
   if (f.accepts === 'trade') where.push('l.accepts_trade = 1')
   if (f.accepts === 'money') where.push('l.accepts_money = 1')
@@ -64,7 +69,7 @@ export function getListing(db: Db, me: number | null, id: number) {
 }
 
 function parse(db: Db, b: Record<string, unknown>, hasPhoto: HasPhoto) {
-  const kind = oneOf(b, 'kind', 'qué publicas', ['game', 'console'])
+  const kind = oneOf(b, 'kind', 'qué publicas', ['game', 'console', 'accessory'])
   const platform = platformById.get(String(b.platform))
   if (!platform) throw bad('Elige una consola del catálogo')
   let title: string, gameId: string | null = null
@@ -74,6 +79,9 @@ function parse(db: Db, b: Record<string, unknown>, hasPhoto: HasPhoto) {
       if (!g) throw bad('Ese juego no existe para esa consola')
       gameId = g.id; title = g.title
     } else title = text(b, 'title', 'nombre del juego', 120, 2)
+  } else if (kind === 'accessory') {
+    const type = oneOf(b, 'category', 'tipo de accesorio', ACCESSORIES), detail = text(b, 'title', 'nombre del accesorio', 60)
+    title = detail ? `${type} · ${detail}` : type
   } else {
     const model = text(b, 'title', 'modelo', 60)
     title = model ? `${platform.name} · ${model}` : platform.name

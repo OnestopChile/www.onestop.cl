@@ -1,7 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { GameList, PlatformList } from '../Picker.tsx'
-import { net, COMPLETE, CONDITION, api, useSession, type Listing } from '../lib.ts'
+import { net, ACCESSORIES, COMPLETE, CONDITION, api, useSession, type Kind, type Listing } from '../lib.ts'
 import { Choice, Cover, Empty, Err, Icon, Loading } from '../ui.tsx'
 
 /** Reduce la foto y de paso elimina sus metadatos (ubicación incluida). */
@@ -12,21 +12,21 @@ async function shrink(file: File): Promise<Blob> {
   c.getContext('2d')!.drawImage(img, 0, 0, c.width, c.height)
   return new Promise((ok, no) => c.toBlob(b => b ? ok(b) : no(new Error('No pudimos procesar la foto')), 'image/jpeg', 0.82))
 }
-type Draft = { kind: 'game' | 'console'; platform: string; game_id: string | null; title: string; condition: string; completeness: string; description: string; wants: string; accepts_trade: boolean; accepts_money: boolean; price: number | null; photos: string[] }
+type Draft = { category: string; kind: Kind; platform: string; game_id: string | null; title: string; condition: string; completeness: string; description: string; wants: string; accepts_trade: boolean; accepts_money: boolean; price: number | null; photos: string[] }
 
 export function Publish() {
   const { id } = useParams(), [params] = useSearchParams(), nav = useNavigate()
   const { platform, me } = useSession()
   const [d, set] = useState<Draft | null>(id ? null : {
-    kind: params.get('tipo') === 'console' ? 'console' : 'game', platform: params.get('consola') ?? '', game_id: params.get('juego'), title: params.get('titulo') ?? '',
+    category: '', kind: ({ console: 'console', accessory: 'accessory' } as const)[params.get('tipo') as 'console'] ?? 'game', platform: params.get('consola') ?? '', game_id: params.get('juego'), title: params.get('titulo') ?? '',
     condition: '', completeness: '', description: '', wants: '', accepts_trade: true, accepts_money: true, price: null, photos: [],
   })
   const [error, setError] = useState(''), [busy, setBusy] = useState(false), [uploading, setUploading] = useState(0)
-  useEffect(() => { if (id) api<Listing>(`/listings/${id}`).then(l => l.user_id === me!.id ? set({ ...l, title: l.kind === 'console' ? l.title.split(' · ')[1] ?? '' : l.title }) : setError('Esta publicación no es tuya'), e => setError(e.message)) }, [id])
+  useEffect(() => { if (id) api<Listing>(`/listings/${id}`).then(l => l.user_id === me!.id ? set({ ...l, category: l.kind === 'accessory' ? l.title.split(' · ')[0] : '', title: l.kind === 'game' ? l.title : l.title.split(' · ').slice(1).join(' · ') }) : setError('Esta publicación no es tuya'), e => setError(e.message)) }, [id])
   if (!d) return error ? <Empty title={error}><Link className="btn" to="/">Volver</Link></Empty> : <Loading />
   const up = (x: Partial<Draft>) => set(c => ({ ...c!, ...x }))
   const p = d.platform ? platform(d.platform) : null
-  const ready = !!p && (d.kind === 'console' || !!d.title)
+  const ready = !!p && (d.kind === 'console' || (d.kind === 'accessory' ? !!d.category : !!d.title))
 
   const addPhotos = async (files: FileList | null) => {
     const list = [...files ?? []].slice(0, 6 - d.photos.length); setError(''); setUploading(list.length)
@@ -43,14 +43,16 @@ export function Publish() {
   }
   return <form className="form" onSubmit={submit}>
     <h1>{id ? 'Editar publicación' : 'Publicar'}</h1>
-    <Choice label="¿Qué tienes?" value={d.kind} options={[['game', 'Un juego'], ['console', 'Una consola']]} onChange={kind => up({ kind, game_id: null, title: '', completeness: '' })} />
+    <Choice label="¿Qué tienes?" value={d.kind} options={[['game', 'Un juego'], ['console', 'Una consola'], ['accessory', 'Un accesorio']]} onChange={kind => up({ kind, game_id: null, title: '', category: '', completeness: '' })} />
 
-    {!p ? <><h2>{d.kind === 'game' ? '¿De qué consola es?' : '¿Qué consola?'}</h2><PlatformList onPick={x => { up({ platform: x.id, title: '', game_id: null }); window.scrollTo(0, 0) }} /></>
+    {!p ? <><h2>{d.kind === 'console' ? '¿Qué consola?' : '¿De qué consola es?'}</h2><PlatformList onPick={x => { up({ platform: x.id, title: '', game_id: null }); window.scrollTo(0, 0) }} /></>
       : <div className="picked"><Cover l={{ platform: p.id, title: p.name, kind: 'console' }} /><span className="name"><b>{p.name}</b><small>Consola</small></span><button type="button" className="link" onClick={() => up({ platform: '', title: '', game_id: null })}>Cambiar</button></div>}
 
     {p && d.kind === 'game' && (d.title
       ? <div className="picked"><Cover l={{ platform: p.id, title: d.title, kind: 'game' }} /><span className="name"><b>{d.title}</b><small>Juego</small></span><button type="button" className="link" onClick={() => up({ title: '', game_id: null })}>Cambiar</button></div>
       : <><h2>¿Qué juego?</h2><GameList platform={p} custom={title => up({ title, game_id: null })} onPick={g => up({ title: g.title, game_id: g.id })} /></>)}
+    {p && d.kind === 'accessory' && <><Choice label="Tipo de accesorio" value={d.category} options={ACCESSORIES.map(a => [a, a])} onChange={category => up({ category })} />
+      {d.category && <label>Modelo o detalle (opcional)<input value={d.title} maxLength={60} onChange={e => up({ title: e.target.value })} placeholder="DualSense blanco, Joy-Con rojo…" /></label>}</>}
     {p && d.kind === 'console' && p.models.length > 0 && <Choice label="Modelo" value={d.title} options={p.models.map(m => [m, m])} onChange={title => up({ title })} />}
 
     {ready && <>

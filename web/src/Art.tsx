@@ -28,3 +28,13 @@ export function ConsoleArt({ color, type, year }: { color: string; type: string;
     : <><rect x="12" y="20" width="56" height="19" rx="4" fill={body} /><rect x="19" y="26" width="28" height="3" rx="1.500" fill={dark} /><circle cx="60" cy="29" r="3" fill={color} stroke={dark} /><path d="M12 35h56" stroke={mid} strokeWidth="1.500" /><path d="M40 39v7" stroke={body} strokeWidth="2" /><path d="M30 46h20a9 9 0 0 1 8.700 11l-1 4.500a3.600 3.600 0 0 1-6.300 1.200L47 58H33l-4.400 4.700a3.600 3.600 0 0 1-6.300-1.200l-1-4.500A9 9 0 0 1 30 46Z" fill={body} /><path d="M30 50v5M27.500 52.500h5" stroke={dark} strokeWidth="2" /><circle cx="48" cy="52.500" r="1.700" fill={dark} /><circle cx="52.500" cy="52.500" r="1.700" fill={dark} /></>
   return <svg viewBox="0 0 80 80" aria-hidden="true"><rect x="-80" y="-80" width="240" height="240" fill={color} /><circle cx="40" cy="40" r="34" fill="#fff" opacity=".12" />{shape}</svg>
 }
+
+export function AccessoryArt({ color, title }: { color: string; title: string }) {
+  const body = '#f4f5f7', dark = '#1b1d23'
+  const shape = title.startsWith('Control') ? <><path d="M22 27h36a13 13 0 0 1 12.500 16l-1.500 7a5.200 5.200 0 0 1-9 1.800L53 44H27l-7 7.800a5.200 5.200 0 0 1-9-1.800L9.500 43A13 13 0 0 1 22 27Z" fill={body} /><path d="M20 36h3v-3h3v3h3v3h-3v3h-3v-3h-3z" fill={dark} /><circle cx="56" cy="35" r="2.500" fill={dark} /><circle cx="61" cy="40" r="2.500" fill={dark} /></>
+    : title.startsWith('Audífonos') ? <><path d="M18 48v-6a22 22 0 0 1 44 0v6" fill="none" stroke={body} strokeWidth="6" strokeLinecap="round" /><rect x="13" y="42" width="13" height="22" rx="6" fill={body} /><rect x="54" y="42" width="13" height="22" rx="6" fill={body} /></>
+    : title.startsWith('Memoria') ? <><path d="M24 16h24l8 9v39H24Z" fill={body} /><path d="M30 18v9m6-9v9m6-9v9" stroke={dark} strokeWidth="2.500" /><rect x="30" y="38" width="20" height="18" rx="2" fill={color} /></>
+    : title.startsWith('Volante') ? <><circle cx="40" cy="40" r="25" fill="none" stroke={body} strokeWidth="7" /><circle cx="40" cy="40" r="7" fill={body} /><path d="M16 40h48M40 46v18" stroke={body} strokeWidth="5" /></>
+    : <><path d="M28 14v12m10-12v12" stroke={body} strokeWidth="5" strokeLinecap="round" /><rect x="22" y="25" width="22" height="18" rx="5" fill={body} /><path d="M33 43v8a10 10 0 0 0 10 10h4a9 9 0 0 0 9-9V30" fill="none" stroke={body} strokeWidth="4" strokeLinecap="round" /></>
+  return <svg viewBox="0 0 80 80" aria-hidden="true"><rect x="-80" y="-80" width="240" height="240" fill={color} /><circle cx="40" cy="40" r="34" fill="#000" opacity=".18" />{shape}</svg>
+}
