@@ -1,3 +1,4 @@
+import type { Codes } from './messages.ts'
 import { Hono, type Context } from 'hono'
 import { cors } from 'hono/cors'
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie'
@@ -15,7 +16,7 @@ import * as trades from './trades.ts'
 
 type Env = { Variables: { me: number | null } }
 export type Photos = { save(name: string, data: Uint8Array<ArrayBuffer>): Promise<void>; read(name: string): Promise<Uint8Array<ArrayBuffer> | null>; has(name: string): boolean }
-type Options = { photos: Photos; secureCookies: boolean; testPayments?: boolean; clientIp?: (c: Context) => string; counts?: Map<string, number> }
+type Options = { photos: Photos; secureCookies: boolean; testPayments?: boolean; codes?: Codes; clientIp?: (c: Context) => string; counts?: Map<string, number> }
 const COOKIE = 'sesion'
 // Orígenes de la app instalada (Android y iPhone). Usan token en vez de cookie.
 const APP_ORIGINS = ['https://localhost', 'capacitor://localhost']
@@ -28,11 +29,13 @@ function phoneOf(b: Record<string, unknown>) {
   if (!/^\+\d{8,15}$/.test(phone)) throw bad('Revisa el teléfono, por ejemplo +56 9 1234 5678')
   return phone
 }
+const hex = (bytes: number) => Array.from(crypto.getRandomValues(new Uint8Array(bytes)), x => x.toString(16).padStart(2, '0')).join('')
 const int = (v: string | undefined, dflt: number, max: number) => Math.min(Math.max(Math.trunc(Number(v)) || dflt, 0), max)
 
 export function createApp(db: Db, opt: Options) {
   const app = new Hono<Env>()
   const ip = opt.clientIp ?? (() => 'local')
+  const codeLimit = limiter(3, 15 * 60e3)
   const loginLimit = limiter(10, 15 * 60e3), signupLimit = limiter(10, 60 * 60e3), uploadLimit = limiter(80, 60 * 60e3)
   const writeLimit = limiter(60, 60e3)
   let swept = 0
@@ -109,12 +112,34 @@ export function createApp(db: Db, opt: Options) {
     const phone = phoneOf(b)
     const name = text(b, 'name', 'Nombre', 40, 2), region = text(b, 'region', 'Región', 60), comuna = text(b, 'comuna', 'Comuna', 60)
     if (typeof b.password !== 'string' || b.password.length < 8 || b.password.length > 200) throw bad('La contraseña necesita al menos 8 caracteres')
+    const channels = opt.codes?.channels ?? (opt.testPayments ? ['sms', 'email'] as const : [])
+    if (!channels.length) throw new ApiError(503, 'Por ahora no podemos enviar el código de registro. Intenta más tarde.')
+    const channel = b.channel === undefined ? channels[0] : oneOf(b, 'channel', 'dónde recibir el código', [...channels])
+    const to = channel === 'sms' ? phone : email
     if (!signupLimit(ip(c))) throw new ApiError(429, 'Demasiadas cuentas nuevas desde tu conexión. Intenta más tarde.')
     const hash = await hashPassword(b.password)
     if (db.get('SELECT 1 FROM users WHERE email = ?', email)) throw new ApiError(409, 'Ya existe una cuenta con ese correo')
-    const state = admins.getSettings(db).approve ? 'pendiente' : 'activo'
-    return start(c, db.insert('INSERT INTO users (email, password, name, phone, region, comuna, created_at, state) VALUES (?,?,?,?,?,?,?,?)', email, hash, name, phone, region, comuna, Date.now(), state))
+    if (!codeLimit(to)) throw new ApiError(429, 'Ya te enviamos varios códigos. Espera unos minutos.')
+    // La cuenta se crea solo cuando vuelve el código: hasta entonces queda aparte.
+    const ticket = hex(16), code = String(crypto.getRandomValues(new Uint32Array(1))[0] % 1_000_000).padStart(6, '0')
+    db.run('DELETE FROM signups WHERE expires < ?', Date.now())
+    db.run('INSERT INTO signups (ticket, data, code_hash, expires) VALUES (?,?,?,?)', ticket, JSON.stringify({ email, password: hash, name, phone, region, comuna }), await hashPassword(code), Date.now() + 10 * 60e3)
+    if (opt.codes) await opt.codes.send(channel, to, code).catch(e => { console.error(e); throw new ApiError(503, 'No pudimos enviar el código. Intenta de nuevo.') })
+    return c.json({ ticket, channel, to, ...(!opt.codes && { test_code: code }) })
   })
+  app.post('/api/register/verify', async c => {
+    const b = await body(c)
+    const ticket = String(b.ticket ?? ''), row = db.get('SELECT * FROM signups WHERE ticket = ?', ticket)
+    if (!row || row.expires < Date.now() || row.tries >= 5) throw new ApiError(410, 'El código venció. Pide uno nuevo.')
+    db.run('UPDATE signups SET tries = tries + 1 WHERE ticket = ?', ticket)
+    if (!await checkPassword(String(b.code ?? '').trim().slice(0, 12), row.code_hash)) throw bad('El código no coincide')
+    const u = JSON.parse(row.data)
+    if (db.get('SELECT 1 FROM users WHERE email = ?', u.email)) throw new ApiError(409, 'Ya existe una cuenta con ese correo')
+    db.run('DELETE FROM signups WHERE ticket = ?', ticket)
+    const state = admins.getSettings(db).approve ? 'pendiente' : 'activo'
+    return start(c, db.insert('INSERT INTO users (email, password, name, phone, region, comuna, created_at, state) VALUES (?,?,?,?,?,?,?,?)', u.email, u.password, u.name, u.phone, u.region, u.comuna, Date.now(), state))
+  })
+  app.get('/api/register/channels', c => c.json(opt.codes?.channels ?? (opt.testPayments ? ['sms', 'email'] : [])))
   app.post('/api/login', async c => {
     const b = await body(c)
     const email = String(b.email ?? '').trim().toLowerCase()
@@ -183,7 +208,7 @@ export function createApp(db: Db, opt: Options) {
     const starts = (sig: string, at = 0) => [...sig].every((ch, i) => b[at + i] === ch.charCodeAt(0))
     const ext = starts('\xff\xd8\xff') ? 'jpg' : starts('\x89PNG') ? 'png' : starts('RIFF') && starts('WEBP', 8) ? 'webp' : null
     if (!ext || b.length > MAX_PHOTO) throw bad('Sube una foto JPG, PNG o WebP')
-    const name = `${Array.from(crypto.getRandomValues(new Uint8Array(16)), x => x.toString(16).padStart(2, '0')).join('')}.${ext}`
+    const name = `${hex(16)}.${ext}`
     await opt.photos.save(name, b)
     return c.json({ name })
   })
@@ -222,6 +247,7 @@ export function createApp(db: Db, opt: Options) {
   change('post', 'announce', (me, _, b) => admins.announce(db, me, b))
   change('post', 'users/:id', (me, c, b) => admins.setUserState(db, me, id(c), b))
   change('post', 'listings/:id/remove', (me, c, b) => admins.removeListing(db, me, id(c), b))
+  change('post', 'trades/:id/release', (me, c) => admins.approveRelease(db, me, id(c)))
   change('post', 'trades/:id/resolve', (me, c, b) => admins.resolve(db, me, id(c), b))
 
   // ----- Tratos -----

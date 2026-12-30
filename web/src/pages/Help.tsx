@@ -3,6 +3,7 @@ import { useState, type FormEvent } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { TOPICS, findTopic } from '../../../server/topics.ts'
 import { ago, api, useApi, useRemoteChange, useSession, type Ticket, type TicketFull, type TradeRow } from '../lib.ts'
+import { Phone } from './Admin.tsx'
 import { Choice, Empty, Err, Icon, Loading, ask } from '../ui.tsx'
 
 export const TICKET_STATE = { abierto: 'En espera de respuesta', respondido: 'Respondido', cerrado: 'Cerrado' } as const
@@ -55,7 +56,7 @@ export function TicketPage() {
   return <div className="help">
     <Link className="back" to={support ? '/admin' : '/ayuda'}><Icon n="back" s={18} />{support ? 'Administración' : 'Ayuda'}</Link>
     <h1>{topicName(k)}</h1>
-    <p className="muted small">{support && <>De {k.user_name} · </>}{TICKET_STATE[k.status]}{k.trade_id && !support && <> · <Link to={`/tratos/${k.trade_id}`}>Ver el trato</Link></>}{k.trade_id && support && ` · Trato #${k.trade_id}`}</p>
+    <p className="muted small">{support && <>De {k.user_name} · <Phone n={k.phone} /> · </>}{TICKET_STATE[k.status]}{k.trade_id && !support && <> · <Link to={`/tratos/${k.trade_id}`}>Ver el trato</Link></>}{k.trade_id && support && ` · Trato #${k.trade_id}`}</p>
     {support && k.dispute?.status === 'accepted' && k.dispute.dispute && <div className="note warnbox"><b>El dinero está retenido</b><p>{k.dispute.dispute}</p>
       <div className="actions"><button className="btn" onClick={() => resolve('liberar')}>Liberar pago</button><button className="btn ghost" onClick={() => resolve('devolver')}>Anular y devolver</button></div></div>}
     <ol className="thread">{k.messages.map(m => <li key={m.id} className={m.user_id === me!.id ? 'own' : ''}><b>{m.user_id === me!.id ? 'Tú' : m.support ? 'Soporte Gms4All' : m.name}</b><p className="pre">{m.body}</p><small className="muted">{ago(m.created_at)}</small></li>)}</ol>

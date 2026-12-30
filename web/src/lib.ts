@@ -7,7 +7,7 @@ export type Profile = { id: number; name: string; region: string; comuna: string
 export type Me = Profile & { email: string; phone: string; admin: number; state: 'activo' | 'pendiente' | 'baja' }
 export type Look = { fondos: Record<string, string>; level: number | null; title1: string; title2: string }
 export type Ticket = { id: number; user_id: number; user_name: string; topic: string; option: string; trade_id: number | null; status: 'abierto' | 'respondido' | 'cerrado'; created_at: number; updated_at: number }
-export type TicketFull = Ticket & { dispute: { status: string; dispute: string } | null; messages: { id: number; user_id: number; support: number; name: string; body: string; created_at: number }[] }
+export type TicketFull = Ticket & { phone: string; dispute: { status: string; dispute: string } | null; messages: { id: number; user_id: number; support: number; name: string; body: string; created_at: number }[] }
 export type AdminUser = { id: number; name: string; email: string; phone: string; region: string; comuna: string; state: 'activo' | 'pendiente' | 'baja'; listings: number; completed: number }
 export type AdminListing = { id: number; title: string; price: number | null; plan: string; status: string; user_name: string }
 export type Kind = 'game' | 'console' | 'accessory'
@@ -15,11 +15,11 @@ import type { Delivery, Rates } from '../../server/kinds.ts'
 import type { Share } from '../../server/money.ts'
 export type Money = Share & { status: 'preview' | 'due' | 'held' | 'released' | 'refunded' | 'void' }
 export type Overview = {
-  rates: Rates; settings: { approve: boolean; holidays: string[] }; look: Look; tickets: Ticket[]; log: { id: number; action: string; created_at: number; name: string }[]
+  rates: Rates; settings: { approve: boolean; review: boolean; holidays: string[] }; look: Look; tickets: Ticket[]; log: { id: number; action: string; created_at: number; name: string }[]
   messages: { id: number; channel: 'email' | 'whatsapp'; to_address: string; subject: string; status: 'pendiente' | 'enviado' | 'error'; error: string; created_at: number; name: string }[]
-  totals: { earned: number; pending: number; custody: number; completed: number; users: number; tickets: number; disputes: number; late: number; waiting: number }
-  trades: { id: number; status: string; dispute: string; created_at: number; title: string; owner: string; proposer: string; cash: number; owner_id: number; proposer_id: number; late: boolean; photos: { name: string; file: string }[]
-    parts: { name: string; pay: number; payout: number; sale: number; swap: number; deposit: number; forfeit: number; status: string }[] }[]
+  totals: { earned: number; pending: number; custody: number; completed: number; users: number; tickets: number; disputes: number; late: number; releases: number; waiting: number }
+  trades: { id: number; status: string; dispute: string; created_at: number; title: string; owner: string; proposer: string; cash: number; owner_id: number; proposer_id: number; late: boolean; release: boolean; photos: { name: string; file: string }[]
+    parts: { name: string; phone: string; pay: number; payout: number; sale: number; swap: number; deposit: number; forfeit: number; status: string }[] }[]
 }
 export type Shipment = { user_id: number; method: string; tracking: string; sent_at: number; received_at: number | null; photos: string[]; proof: string }
 export type Listing = {

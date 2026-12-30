@@ -1,5 +1,5 @@
 export class ApiError extends Error {
-  status: 400 | 401 | 403 | 404 | 409 | 413 | 429
+  status: 400 | 401 | 403 | 404 | 409 | 410 | 413 | 429 | 503
   extra: Record<string, unknown>
   constructor(status: ApiError['status'], message: string, extra: Record<string, unknown> = {}) {
     super(message); this.status = status; this.extra = extra

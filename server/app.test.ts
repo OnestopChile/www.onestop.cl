@@ -35,12 +35,20 @@ async function setup(...names: string[]) {
       return { status: r.status, data: await r.json() }
     }
   }
+  // Casi todas las pruebas miran el flujo sin revisión de pagos; la revisión tiene la suya.
+  db.run(`INSERT INTO meta (key, value) VALUES ('settings', '{"review":false}')`)
   const users: Client[] = []
   for (const n of names) {
     const u = client(); users.push(u)
-    assert.equal((await u('POST', '/api/register', { email: `${n}@x.cl`, password: 'secreta123', name: n, phone: '9 1234 5678' })).status, 200)
+    await signup(u, { email: `${n}@x.cl`, password: 'secreta123', name: n, phone: '9 1234 5678', channel: 'email' })
   }
   return { db, app, client, users }
+}
+/** Registro completo: pide el código y lo devuelve. */
+async function signup(u: Client, data: object) {
+  const r = await u('POST', '/api/register', data)
+  assert.equal(r.status, 200, JSON.stringify(r.data))
+  assert.equal((await u('POST', '/api/register/verify', { ticket: r.data.ticket, code: r.data.test_code })).status, 200)
 }
 const listing = async (u: Client, over = {}) => {
   const r = await u('POST', '/api/listings', { kind: 'game', platform: 'ps4', game_id: 'ps4:gtav', condition: 'bueno', completeness: 'completo', accepts_trade: true, accepts_money: true, price: 20000, ...over })
@@ -384,7 +392,7 @@ test('administración: aprobar, dar de baja, retirar publicaciones, avisar y cam
   assert.equal((await ana('PUT', '/api/admin/settings', { approve: true })).status, 403)
   await jefa('PUT', '/api/admin/settings', { approve: true })
   const nuevo = client()
-  await nuevo('POST', '/api/register', { email: 'z@x.cl', password: 'secreta123', name: 'Zoe', phone: '912345678' })
+  await signup(nuevo, { email: 'z@x.cl', password: 'secreta123', name: 'Zoe', phone: '912345678' })
   const me = (await nuevo('GET', '/api/me')).data.user
   assert.equal(me.state, 'pendiente')
   const item = { kind: 'game', platform: 'ps4', game_id: 'ps4:gtav', condition: 'bueno', completeness: 'completo', accepts_trade: true, accepts_money: true, price: 9000 }
@@ -480,4 +488,49 @@ test('comprobante de entrega: avisa por correo y WhatsApp, y solo la confirmaci�
   autoRelease(db); autoRelease(db)
   assert.equal(outbox().length, 4)
   assert.ok((await beto('POST', `/api/trades/${id}/received`)).data.release_at)
+})
+
+test('registro: la cuenta existe solo después de escribir el código', async t => {
+  t.mock.timers.enable({ apis: ['Date'], now: 1e12 })
+  const { db, client } = await setup()
+  const c = client(), data = { email: 'n@x.cl', password: 'secreta123', name: 'Nora', phone: '912345678' }
+  const first = (await c('POST', '/api/register', data)).data
+  const count = () => db.get('SELECT count(*) AS n FROM users')!.n
+  assert.equal(first.channel, 'sms')
+  assert.equal(count(), 0)
+  assert.equal((await c('POST', '/api/login', data)).status, 401)
+  const wrong = first.test_code === '000000' ? '111111' : '000000'
+  assert.equal((await c('POST', '/api/register/verify', { ticket: first.ticket, code: wrong })).status, 400)
+  t.mock.timers.tick(11 * 60e3)
+  assert.equal((await c('POST', '/api/register/verify', { ticket: first.ticket, code: first.test_code })).status, 410)
+  const second = (await c('POST', '/api/register', { ...data, channel: 'email' })).data
+  assert.equal(second.to, 'n@x.cl')
+  for (let i = 0; i < 5; i++) await c('POST', '/api/register/verify', { ticket: second.ticket, code: 'x' })
+  assert.equal((await c('POST', '/api/register/verify', { ticket: second.ticket, code: second.test_code })).status, 410)
+  await signup(c, { ...data, channel: 'email' })
+  assert.equal(count(), 1)
+})
+
+test('sin mi aprobación no se libera ningún pago', async () => {
+  const { db, users: [ana, beto, jefa] } = await setup('ana', 'beto', 'jefa')
+  db.run(`UPDATE users SET admin = 1 WHERE email = 'jefa@x.cl'`)
+  db.run(`DELETE FROM meta WHERE key = 'settings'`)
+  const l = await listing(ana)
+  const id = (await beto('POST', '/api/trades', { listing_id: l, items: [l], cash: 10000, cash_from: 'me' })).data.id
+  await ana('POST', `/api/trades/${id}/accept`, { proposal_id: (await ana('GET', `/api/trades/${id}`)).data.proposals[0].id })
+  await beto('POST', `/api/trades/${id}/pay`)
+  assert.equal((await jefa('POST', `/api/admin/trades/${id}/release`)).status, 409)
+  await ana('POST', `/api/trades/${id}/ship`, { method: 'persona' })
+  await ana('POST', `/api/trades/${id}/complete`)
+  const done = (await beto('POST', `/api/trades/${id}/complete`)).data
+  assert.equal(done.status, 'completed')
+  assert.equal(done.money.status, 'held')
+  const panel = (await jefa('GET', '/api/admin')).data
+  assert.equal(panel.totals.releases, 1)
+  assert.equal(panel.totals.earned, 0)
+  assert.equal(panel.trades[0].parts[0].phone, '+56912345678')
+  assert.equal((await ana('POST', `/api/admin/trades/${id}/release`)).status, 403)
+  const after = (await jefa('POST', `/api/admin/trades/${id}/release`)).data
+  assert.equal(after.totals.releases, 0)
+  assert.equal((await ana('GET', `/api/trades/${id}`)).data.money.status, 'released')
 })

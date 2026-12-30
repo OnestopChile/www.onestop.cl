@@ -187,7 +187,7 @@ export function resolveDispute(db: Db, id: number, action: 'liberar' | 'devolver
         notify(db, other, id, `Recibes ${clp(m.deposit)} de garantía`, 'La otra parte no cumplió el trato.')
       }
     }
-    if (action === 'liberar') finish(db, t, t.owner_id)
+    if (action === 'liberar') finish(db, t, t.owner_id, true)
     else release(db, t, t.owner_id)
     for (const u of [t.owner_id, t.proposer_id]) notify(db, u, id, action === 'liberar' ? 'Revisión terminada: trato completado' : 'Revisión terminada: trato anulado')
   })

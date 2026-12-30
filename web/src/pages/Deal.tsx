@@ -43,7 +43,7 @@ export function Deal({ t, me, act, busy }: { t: Trade; me: number; act: Act; bus
         {money.status === 'due' ? <button className="btn cta" disabled={busy || !!t.dispute} onClick={async () => { if (await ask(t.test_payments ? `Pago de prueba de ${clp(money.pay)}: no se mueve dinero real.` : `¿Pagar ${clp(money.pay)}?`, 'Pagar')) act('pay') }}>Pagar {clp(money.pay)}</button>
           : money.pay > 0 && <p><Icon n="lock" s={15} /> Tu pago quedó retenido por Gms4All.</p>}
         {!paid && money.status !== 'due' && <p>Esperando el pago de {name}. No entregues nada todavía.</p>}
-        {paid && p.cash > 0 && <p className="muted small">El dinero se libera cuando los dos den conformidad.</p>}
+        {paid && p.cash > 0 && <p className="muted small">El dinero se libera cuando los dos den conformidad y Gms4All lo revise.</p>}
         {money.deposit > 0 && <p className="muted small">{money.status === 'released' ? 'Tu garantía fue devuelta.' : 'La garantía se te devuelve al completar el trato. Si no cumples, la pierdes y tu cuenta se da de baja.'}</p>}
         {t.test_payments && <p className="muted small">Modo de prueba: no se mueve dinero real.</p>}</Step>}
       <Step n={++n} title="Entrega" done={delivered}>
@@ -74,10 +74,10 @@ export function Deal({ t, me, act, busy }: { t: Trade; me: number; act: Act; bus
         {iSend && mine?.received_at && <p className="small">{name} marcó que recibió lo tuyo.</p>}
       </Step>
       <Step n={++n} title="Conformidad" done={t.i_done && t.they_done}>
-        <p className="muted small">{t.release_at ? `Si nadie informa un problema, se cierra solo el ${new Date(t.release_at).toLocaleDateString('es-CL', { day: 'numeric', month: 'long' })}${p.cash ? ' y se libera el pago' : ''}.` : `Desde que se marque “Lo recibí” habrá ${RELEASE_DAYS} días hábiles para informar un problema; después se cierra solo.`}</p>
+        <p className="muted small">{t.release_at ? `Si nadie informa un problema, se cierra solo el ${new Date(t.release_at).toLocaleDateString('es-CL', { day: 'numeric', month: 'long' })}${p.cash ? ' y el pago pasa a revisión' : ''}.` : `Desde que se marque “Lo recibí” habrá ${RELEASE_DAYS} días hábiles para informar un problema; después se cierra solo.`}</p>
         {t.i_done ? <p>Diste tu conformidad. Falta la de {name}.</p> : <>
           {t.they_done && <p>{name} ya dio su conformidad.</p>}
-          <button className="btn cta" disabled={busy || !paid || !delivered || !!t.dispute} onClick={async () => { if (await ask(p.cash ? 'Confirma solo si recibiste todo y está bien. Con ambas conformidades se libera el pago.' : 'Confirma solo si recibiste todo y está bien.', 'Estoy conforme')) act('complete') }}>Estoy conforme</button></>}
+          <button className="btn cta" disabled={busy || !paid || !delivered || !!t.dispute} onClick={async () => { if (await ask(p.cash ? 'Confirma solo si recibiste todo y está bien. Con ambas conformidades, el pago pasa a revisión y se libera.' : 'Confirma solo si recibiste todo y está bien.', 'Estoy conforme')) act('complete') }}>Estoy conforme</button></>}
       </Step>
     </ol>
     <Link className="btn ghost" to={`/ayuda?tema=envios&trato=${t.id}`}>Tengo un problema con este trato</Link>

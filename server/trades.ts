@@ -170,11 +170,12 @@ export function releaseAt(db: Db, t: Trade): number | null {
   const shipments = db.all('SELECT user_id, received_at FROM shipments WHERE trade_id = ?', t.id)
   if (proposalItems(db, p.id).some(l => !shipments.some(s => s.user_id === l.user_id && s.received_at))) return null
   const solved: number = db.get(`SELECT max(created_at) AS at FROM messages WHERE trade_id = ? AND kind = 'event' AND body = 'solved'`, t.id)!.at ?? 0
-  const settings = db.get(`SELECT value FROM meta WHERE key = 'settings'`)
-  const holidays: string[] = (settings && JSON.parse(settings.value).holidays) || HOLIDAYS
+  const holidays: string[] = setting(db, 'holidays') ?? HOLIDAYS
   return addBusinessDays(Math.max(solved, ...shipments.map(s => s.received_at)), RELEASE_DAYS, holidays)
 }
-export function finish(db: Db, t: Trade, actor: number) {
+const setting = (db: Db, key: string) => { const r = db.get(`SELECT value FROM meta WHERE key = 'settings'`); return r ? JSON.parse(r.value)[key] : undefined }
+/** `approved`: quien administra ya lo revisó. Si no, y la revisión está activa, el dinero sigue retenido. */
+export function finish(db: Db, t: Trade, actor: number, approved = false) {
   db.run(`UPDATE trades SET status = 'completed' WHERE id = ?`, t.id)
   event(db, t, actor, 'completed')
   const items = proposalItems(db, current(db, t.id).id), sale = kindOfDeal(items) === 'Venta'
@@ -187,11 +188,17 @@ export function finish(db: Db, t: Trade, actor: number) {
       notify(db, o.proposer_id, o.id, `${l.title} ya no está disponible`)
     }
   }
-  for (const m of db.all(`SELECT user_id, deposit FROM deal_money WHERE trade_id = ? AND deposit > 0 AND status = 'held'`, t.id))
-    notify(db, m.user_id, t.id, `Te devolvimos tu garantía de ${clp(m.deposit)}`, 'El trato quedó completado.')
-  for (const m of db.all(`SELECT user_id, cash_in, sale, swap, payout FROM deal_money WHERE trade_id = ? AND payout > 0 AND status = 'held'`, t.id))
-    notify(db, m.user_id, t.id, `Se liberó tu pago de ${clp(m.payout)}`, `${clp(m.cash_in)} menos ${clp(m.sale + m.swap)} de comisión Gms4All`)
-  db.run(`UPDATE deal_money SET status = CASE status WHEN 'held' THEN 'released' ELSE 'void' END, updated_at = ? WHERE trade_id = ? AND status IN ('due','held')`, Date.now(), t.id)
+  const money = db.all(`SELECT user_id FROM deal_money WHERE trade_id = ? AND status = 'held' AND (pay > 0 OR payout > 0)`, t.id)
+  if (approved || !money.length || setting(db, 'review') === false) return releaseMoney(db, t.id)
+  for (const m of money) notify(db, m.user_id, t.id, 'Tu dinero está en revisión', 'Se libera cuando Gms4All lo apruebe.')
+  for (const a of db.all('SELECT id FROM users WHERE admin = 1')) notify(db, a.id, null, 'Hay un pago esperando tu aprobación', `Trato #${t.id}`)
+}
+export function releaseMoney(db: Db, trade: number) {
+  for (const m of db.all(`SELECT user_id, deposit FROM deal_money WHERE trade_id = ? AND deposit > 0 AND status = 'held'`, trade))
+    notify(db, m.user_id, trade, `Te devolvimos tu garantía de ${clp(m.deposit)}`, 'El trato quedó completado.')
+  for (const m of db.all(`SELECT user_id, cash_in, sale, swap, payout FROM deal_money WHERE trade_id = ? AND payout > 0 AND status = 'held'`, trade))
+    notify(db, m.user_id, trade, `Se liberó tu pago de ${clp(m.payout)}`, `${clp(m.cash_in)} menos ${clp(m.sale + m.swap)} de comisión Gms4All`)
+  db.run(`UPDATE deal_money SET status = CASE status WHEN 'held' THEN 'released' ELSE 'void' END, updated_at = ? WHERE trade_id = ? AND status IN ('due','held')`, Date.now(), trade)
 }
 
 export function say(db: Db, me: number, id: number, b: Body) {

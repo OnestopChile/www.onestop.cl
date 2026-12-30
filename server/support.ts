@@ -46,7 +46,7 @@ export function getTicket(db: Db, me: number, id: number) {
   const k = find(db, me, id)
   db.run('UPDATE notifications SET read_at = ? WHERE user_id = ? AND ticket_id = ? AND read_at = 0', Date.now(), me, id)
   return {
-    ...k, dispute: k.trade_id ? db.get('SELECT status, dispute FROM trades WHERE id = ?', k.trade_id) : null,
+    ...k, phone: isAdmin(db, me) ? db.get('SELECT phone FROM users WHERE id = ?', k.user_id)!.phone as string : '', dispute: k.trade_id ? db.get('SELECT status, dispute FROM trades WHERE id = ?', k.trade_id) : null,
     messages: db.all('SELECT m.id, m.user_id, u.admin AS support, u.name, m.body, m.created_at FROM ticket_messages m JOIN users u ON u.id = m.user_id WHERE m.ticket_id = ? ORDER BY m.id', id),
   }
 }

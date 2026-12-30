@@ -46,3 +46,21 @@ export function sendersFrom(env: Record<string, string | undefined>, send: typeo
     })
   return senders
 }
+
+export type CodeChannel = 'email' | 'sms'
+export type Codes = { channels: CodeChannel[]; send: (channel: CodeChannel, to: string, code: string) => Promise<void> }
+/** Códigos de registro: correo (RESEND_API_KEY, MAIL_FROM) o mensaje de texto (TWILIO_SID, TWILIO_TOKEN, TWILIO_FROM). No pasan por la bandeja: no se guardan. */
+export function codesFrom(env: Record<string, string | undefined>, send: typeof fetch = fetch): Codes | undefined {
+  const channels: CodeChannel[] = []
+  if (env.TWILIO_SID && env.TWILIO_TOKEN && env.TWILIO_FROM) channels.push('sms')
+  if (env.RESEND_API_KEY && env.MAIL_FROM) channels.push('email')
+  if (!channels.length) return undefined
+  const text = (code: string) => `Tu código de Gms4All es ${code}. Vence en 10 minutos.`
+  return { channels, send: async (channel, to, code) => {
+    if (channel === 'email') return post(send, 'https://api.resend.com/emails', env.RESEND_API_KEY!, { from: env.MAIL_FROM, to: [to], subject: 'Tu código de Gms4All', text: text(code) })
+    const r = await send(`https://api.twilio.com/2010-04-01/Accounts/${env.TWILIO_SID}/Messages.json`, { method: 'POST', signal: AbortSignal.timeout(10_000),
+      headers: { authorization: `Basic ${btoa(`${env.TWILIO_SID}:${env.TWILIO_TOKEN}`)}`, 'content-type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({ To: to, From: env.TWILIO_FROM!, Body: text(code) }).toString() })
+    if (!r.ok) throw new Error(`El servicio respondió ${r.status}`)
+  } }
+}

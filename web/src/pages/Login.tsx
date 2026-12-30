@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react'
+import { useEffect, useState, type FormEvent } from 'react'
 import { Navigate, useSearchParams } from 'react-router-dom'
 import { REGIONS, api, useSession } from '../lib.ts'
 import { askPermission } from '../notices.ts'
@@ -14,13 +14,29 @@ export function Login() {
 export function Account({ start }: { start: 'login' | 'register' }) {
   const { refresh } = useSession()
   const [mode, setMode] = useState(start), [error, setError] = useState(''), [busy, setBusy] = useState(false)
-  const submit = async (e: FormEvent<HTMLFormElement>) => {
-    e.preventDefault(); setBusy(true); setError('')
-    try { await api(`/${mode}`, 'POST', Object.fromEntries(new FormData(e.currentTarget))); if (mode === 'register') await askPermission(); await refresh() }
-    catch (err) { setError((err as Error).message); setBusy(false) }
-  }
+  const [sent, setSent] = useState<{ ticket: string; channel: 'sms' | 'email'; to: string; test_code?: string } | null>(null)
+  const [channels, setChannels] = useState<string[]>([]), [code, setCode] = useState('')
+  useEffect(() => { api<string[]>('/register/channels').then(setChannels, () => {}) }, [])
   const reg = mode === 'register'
-  return <form className="form narrow" onSubmit={submit}>
+  const run = async (fn: () => Promise<void>) => { setBusy(true); setError(''); try { await fn() } catch (err) { setError((err as Error).message) } setBusy(false) }
+  const submit = (e: FormEvent<HTMLFormElement>) => {
+    e.preventDefault()
+    const data = Object.fromEntries(new FormData(e.currentTarget))
+    run(async () => { const r = await api(`/${mode}`, 'POST', data); if (reg) { setSent(r); setCode('') } else await refresh() })
+  }
+  const verify = (e: FormEvent) => { e.preventDefault(); run(async () => { await api('/register/verify', 'POST', { ticket: sent!.ticket, code }); await askPermission(); await refresh() }) }
+  // El formulario sigue montado (oculto) para no perder lo escrito si hay que corregir un dato.
+  return <>
+  {sent && <form className="form narrow" onSubmit={verify}>
+    <h1>Escribe tu código</h1>
+    <p>Lo enviamos {sent.channel === 'sms' ? 'por mensaje de texto al' : 'al correo'} <b>{sent.to}</b>. Vence en 10 minutos.</p>
+    {sent.test_code && <p className="note">Modo de prueba: no se envía nada. Tu código es <b className="code">{sent.test_code}</b></p>}
+    <label>Código de 6 números<input name="code" inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={code} onChange={e => setCode(e.target.value.replace(/\D/g, ''))} autoFocus /></label>
+    <Err>{error}</Err>
+    <button className="btn cta" disabled={busy || code.length !== 6}>Crear mi cuenta</button>
+    <button type="button" className="link" onClick={() => { setSent(null); setError('') }}>Corregir mis datos o pedir otro código</button>
+  </form>}
+  <form className="form narrow" onSubmit={submit} hidden={!!sent}>
     <h1>{reg ? 'Crea tu cuenta' : 'Entra a tu cuenta'}</h1>
     {reg && <label>Nombre o apodo<input name="name" required minLength={2} maxLength={40} autoComplete="nickname" /></label>}
     <label>Correo<input name="email" type="email" required autoComplete="email" /></label>
@@ -28,9 +44,11 @@ export function Account({ start }: { start: 'login' | 'register' }) {
     <label>Contraseña<input name="password" type="password" required minLength={reg ? 8 : undefined} autoComplete={reg ? 'new-password' : 'current-password'} />{reg && <small>Mínimo 8 caracteres</small>}</label>
     {reg && <div className="two"><label>Región<select name="region" required defaultValue=""><option value="" disabled>Elige</option>{REGIONS.map(r => <option key={r}>{r}</option>)}</select></label>
       <label>Comuna<input name="comuna" maxLength={60} /></label></div>}
+    {reg && channels.length > 1 && <label>¿Dónde quieres recibir tu código?<select name="channel">{channels.map(c => <option key={c} value={c}>{c === 'sms' ? 'Mensaje de texto a mi teléfono' : 'Mi correo'}</option>)}</select></label>}
     {reg && <p className="muted small">Tu correo nunca se muestra. Tu teléfono solo lo ve la otra persona cuando cierran un trato. Al crear la cuenta aceptas recibir avisos de tus tratos por correo y WhatsApp.</p>}
     <Err>{error}</Err>
-    <button className="btn cta" disabled={busy}>{reg ? 'Crear cuenta' : 'Entrar'}</button>
+    <button className="btn cta" disabled={busy}>{reg ? 'Enviarme el código' : 'Entrar'}</button>
     <button type="button" className="link" onClick={() => { setMode(reg ? 'login' : 'register'); setError('') }}>{reg ? 'Ya tengo cuenta' : 'Crear una cuenta nueva'}</button>
   </form>
+  </>
 }

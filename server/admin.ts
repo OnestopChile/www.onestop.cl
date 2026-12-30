@@ -6,7 +6,7 @@ import { getRates, setRates } from './rates.ts'
 import { allTickets } from './support.ts'
 import { isLate, resolveDispute } from './checkout.ts'
 import { HOLIDAYS } from './kinds.ts'
-import { event, type Trade } from './trades.ts'
+import { event, releaseMoney, type Trade } from './trades.ts'
 
 type Body = Record<string, unknown>
 export function requireAdmin(db: Db, me: number) {
@@ -16,8 +16,8 @@ const meta = (db: Db, key: string) => { const r = db.get('SELECT value FROM meta
 const setMeta = (db: Db, key: string, v: unknown) => db.run('INSERT OR REPLACE INTO meta (key, value) VALUES (?,?)', key, JSON.stringify(v))
 const log = (db: Db, me: number, action: string) => db.run('INSERT INTO admin_log (admin_id, action, created_at) VALUES (?,?,?)', me, action.slice(0, 200), Date.now())
 
-export type Settings = { approve: boolean; holidays: string[] }
-export const getSettings = (db: Db): Settings => ({ approve: false, holidays: HOLIDAYS, ...meta(db, 'settings') })
+export type Settings = { approve: boolean; review: boolean; holidays: string[] }
+export const getSettings = (db: Db): Settings => ({ approve: false, review: true, holidays: HOLIDAYS, ...meta(db, 'settings') })
 
 /** Apariencia que la administración puede cambiar. Vacío: se usa la que trae la app. */
 export const SLOTS = ['portada', 'inicio', 'catalogo', 'publicar', 'tratos', 'perfil', 'avisos', 'publicacion', 'registro'] as const
@@ -39,6 +39,10 @@ export function saveSettings(db: Db, me: number, b: Body) {
   if (b.approve !== undefined) {
     next.approve = b.approve === true
     log(db, me, next.approve ? 'Activó la aprobación de cuentas nuevas' : 'Desactivó la aprobación de cuentas nuevas')
+  }
+  if (b.review !== undefined) {
+    next.review = b.review === true
+    log(db, me, next.review ? 'Activó la revisión de cada pago' : 'Desactivó la revisión de cada pago')
   }
   if (b.holidays !== undefined) {
     const list = b.holidays
@@ -102,6 +106,14 @@ export function announce(db: Db, me: number, b: Body) {
     log(db, me, `Envió un aviso a todos: ${title}`)
   })
 }
+/** Libera el dinero de un trato completado que esperaba revisión. */
+export function approveRelease(db: Db, me: number, id: number) {
+  db.tx(() => {
+    if (!db.get(`SELECT 1 FROM deal_money m JOIN trades t ON t.id = m.trade_id WHERE t.id = ? AND t.status = 'completed' AND m.status = 'held'`, id)) throw new ApiError(409, 'Ese trato no tiene dinero esperando aprobación')
+    releaseMoney(db, id)
+    log(db, me, `Trato #${id}: aprobó la liberación del dinero`)
+  })
+}
 export function resolve(db: Db, me: number, id: number, b: Body) {
   const action = oneOf(b, 'action', 'decisión', ['liberar', 'devolver', 'incumplio'])
   const offender = action === 'incumplio' ? Number(b.user_id) : undefined
@@ -120,12 +132,13 @@ export function overview(db: Db) {
   const trades = db.all(`SELECT t.id, t.status, t.dispute, t.created_at, t.owner_id, t.proposer_id, l.title, o.name AS owner, p.name AS proposer,
       (SELECT cash FROM proposals WHERE trade_id = t.id ORDER BY id DESC LIMIT 1) AS cash
     FROM trades t JOIN listings l ON l.id = t.listing_id JOIN users o ON o.id = t.owner_id JOIN users p ON p.id = t.proposer_id
-    WHERE EXISTS (SELECT 1 FROM deal_money m WHERE m.trade_id = t.id) ORDER BY (t.dispute <> '') DESC, (t.status = 'accepted') DESC, t.id DESC LIMIT 200`)
+    WHERE EXISTS (SELECT 1 FROM deal_money m WHERE m.trade_id = t.id) ORDER BY (t.status = 'completed' AND EXISTS (SELECT 1 FROM deal_money m WHERE m.trade_id = t.id AND m.status = 'held')) DESC, (t.dispute <> '') DESC, (t.status = 'accepted') DESC, t.id DESC LIMIT 200`)
   return {
     rates: getRates(db), settings: getSettings(db), look: getLook(db),
     totals: {
       earned: sum('sale + swap', `status = 'released'`),
-      pending: sum('sale + swap', `status IN ('due','held') AND trade_id IN (SELECT id FROM trades WHERE status = 'accepted')`),
+      pending: sum('sale + swap', `status IN ('due','held') AND trade_id IN (SELECT id FROM trades WHERE status IN ('accepted','completed'))`),
+      releases: count(`SELECT count(*) AS n FROM trades t WHERE status = 'completed' AND EXISTS (SELECT 1 FROM deal_money m WHERE m.trade_id = t.id AND m.status = 'held')`),
       custody: sum('pay', `status = 'held'`),
       completed: count(`SELECT count(*) AS n FROM trades WHERE status = 'completed'`),
       users: count('SELECT count(*) AS n FROM users WHERE admin = 0'),
@@ -136,7 +149,7 @@ export function overview(db: Db) {
     },
     tickets: allTickets(db),
     messages: db.all('SELECT m.id, m.channel, m.to_address, m.subject, m.status, m.error, m.created_at, u.name FROM outbox m JOIN users u ON u.id = m.user_id ORDER BY m.id DESC LIMIT 60'),
-    trades: trades.map(t => ({ ...t, late: late.has(t.id), photos: db.all('SELECT u.name, s.photos, s.proof FROM shipments s JOIN users u ON u.id = s.user_id WHERE s.trade_id = ?', t.id).flatMap(s => [...JSON.parse(s.photos) as string[], ...s.proof ? [s.proof as string] : []].map(file => ({ name: s.name as string, file }))), parts: db.all('SELECT u.name, m.pay, m.payout, m.sale, m.swap, m.deposit, m.forfeit, m.status FROM deal_money m JOIN users u ON u.id = m.user_id WHERE m.trade_id = ?', t.id) })),
+    trades: trades.map(t => ({ ...t, late: late.has(t.id), release: t.status === 'completed' && !!db.get(`SELECT 1 FROM deal_money WHERE trade_id = ? AND status = 'held'`, t.id), photos: db.all('SELECT u.name, s.photos, s.proof FROM shipments s JOIN users u ON u.id = s.user_id WHERE s.trade_id = ?', t.id).flatMap(s => [...JSON.parse(s.photos) as string[], ...s.proof ? [s.proof as string] : []].map(file => ({ name: s.name as string, file }))), parts: db.all('SELECT u.name, u.phone, m.pay, m.payout, m.sale, m.swap, m.deposit, m.forfeit, m.status FROM deal_money m JOIN users u ON u.id = m.user_id WHERE m.trade_id = ?', t.id) })),
     log: db.all('SELECT a.id, a.action, a.created_at, u.name FROM admin_log a JOIN users u ON u.id = a.admin_id ORDER BY a.id DESC LIMIT 60'),
   }
 }

@@ -5,7 +5,7 @@ import { serveStatic } from '@hono/node-server/serve-static'
 import { createApp } from './app.ts'
 import { autoRelease } from './checkout.ts'
 import { openDb } from './db.ts'
-import { flush, sendersFrom } from './messages.ts'
+import { codesFrom, flush, sendersFrom } from './messages.ts'
 import { diskPhotos } from './photos.ts'
 
 const dir = process.env.DATA_DIR ?? 'var'
@@ -16,6 +16,7 @@ const app = createApp(db, {
   secureCookies: prod && process.env.INSECURE_COOKIES !== '1',
   // Pagos de prueba (no mueven dinero) solo fuera de producción.
   testPayments: !prod,
+  codes: codesFrom(process.env),
   // Detrás de un proxy propio, TRUST_PROXY=1 usa la última IP de X-Forwarded-For.
   clientIp: c => (process.env.TRUST_PROXY === '1' && c.req.header('x-forwarded-for')?.split(',').at(-1)?.trim()) || getConnInfo(c).remote.address || '?',
 })
