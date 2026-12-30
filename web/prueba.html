@@ -76,7 +76,7 @@ section p { max-width: 1080px; margin: 26px auto 0; color: #b9c0cc }
     f.onload = () => paint(f)
     screen.append(f); phone.append(screen); stage.append(phone)
   }
-  const paint = f => { const r = f.contentDocument?.documentElement; if (r) small.matches ? delete r.dataset.look : r.dataset.look = look }
+  const paint = f => { const r = f.contentDocument?.documentElement; if (r) { r.style.scrollbarWidth = 'none'; small.matches ? delete r.dataset.look : r.dataset.look = look } }
   const fit = () => {
     if (!stage.children.length) add('1', 'Cata')
     if (!small.matches && stage.children.length < 2) add('2', 'Nico')
