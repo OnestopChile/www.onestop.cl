@@ -1,26 +1,123 @@
 // Vista de quien administra la plataforma. La marca de administrador solo se pone desde el servidor (scripts/admin.ts).
 import type { Db } from './store.ts'
-import { ApiError } from './errors.ts'
-import { getRates } from './rates.ts'
+import { ApiError, bad, oneOf, text } from './errors.ts'
+import { notify } from './notify.ts'
+import { getRates, setRates } from './rates.ts'
+import { allTickets } from './support.ts'
+import { resolveDispute } from './checkout.ts'
+import { event, type Trade } from './trades.ts'
 
+type Body = Record<string, unknown>
 export function requireAdmin(db: Db, me: number) {
   if (!db.get('SELECT 1 FROM users WHERE id = ? AND admin = 1', me)) throw new ApiError(403, 'Solo para administración')
 }
+const meta = (db: Db, key: string) => { const r = db.get('SELECT value FROM meta WHERE key = ?', key); return r ? JSON.parse(r.value) : null }
+const setMeta = (db: Db, key: string, v: unknown) => db.run('INSERT OR REPLACE INTO meta (key, value) VALUES (?,?)', key, JSON.stringify(v))
+const log = (db: Db, me: number, action: string) => db.run('INSERT INTO admin_log (admin_id, action, created_at) VALUES (?,?,?)', me, action.slice(0, 200), Date.now())
+
+export type Settings = { approve: boolean }
+export const getSettings = (db: Db): Settings => meta(db, 'settings') ?? { approve: false }
+
+/** Apariencia que la administración puede cambiar. Vacío: se usa la que trae la app. */
+export const SLOTS = ['portada', 'inicio', 'catalogo', 'publicar', 'tratos', 'perfil', 'avisos', 'publicacion', 'registro'] as const
+export const getLook = (db: Db): { fondos: Record<string, string>; level: number | null; title1: string; title2: string } => meta(db, 'look') ?? { fondos: {}, level: null, title1: '', title2: '' }
+export function setLook(db: Db, me: number, b: Body, hasPhoto: (name: string) => boolean) {
+  const fondos: Record<string, string> = {}
+  for (const [slot, v] of Object.entries((b.fondos ?? {}) as Record<string, unknown>)) {
+    if (!(SLOTS as readonly string[]).includes(slot) || typeof v !== 'string') throw bad('Fondo desconocido')
+    if (!/^(f0[1-6]|ninguno)$/.test(v) && !(/^[a-f0-9]{32}\.(jpg|png|webp)$/.test(v) && hasPhoto(v))) throw bad('Imagen inválida')
+    fondos[slot] = v
+  }
+  const level = b.level == null ? null : Number(b.level)
+  if (level !== null && !(level >= 0 && level <= 60)) throw bad('La intensidad va de 0 a 60')
+  setMeta(db, 'look', { fondos, level, title1: text(b, 'title1', 'Título', 24), title2: text(b, 'title2', 'Título', 24) })
+  log(db, me, 'Cambió la apariencia')
+}
+export function saveSettings(db: Db, me: number, b: Body) {
+  setMeta(db, 'settings', { approve: b.approve === true })
+  log(db, me, b.approve === true ? 'Activó la aprobación de cuentas nuevas' : 'Desactivó la aprobación de cuentas nuevas')
+}
+export function saveRates(db: Db, me: number, b: Body) {
+  setRates(db, b)
+  const r = getRates(db)
+  log(db, me, `Porcentajes: venta ${r.sale}, intercambio ${r.swap}; ${r.levels.map(l => `${l.name} +${l.extra}`).join(', ')}`)
+}
+
+export function users(db: Db, q: string) {
+  const like = `%${q.replace(/[%_]/g, '')}%`
+  return db.all(`SELECT u.id, u.name, u.email, u.phone, u.region, u.comuna, u.state, u.created_at,
+      (SELECT count(*) FROM listings l WHERE l.user_id = u.id AND l.status = 'active') AS listings,
+      (SELECT count(*) FROM trades t WHERE t.status = 'completed' AND u.id IN (t.owner_id, t.proposer_id)) AS completed
+    FROM users u WHERE u.admin = 0 AND (u.name LIKE ? OR u.email LIKE ?) ORDER BY (u.state = 'pendiente') DESC, u.id DESC LIMIT 100`, like, like)
+}
+/** Aprobar, dar de baja o reactivar. Quien está de baja puede terminar sus tratos en curso y escribir a soporte. */
+export function setUserState(db: Db, me: number, id: number, b: Body) {
+  db.tx(() => {
+    const u = db.get('SELECT name, admin, state FROM users WHERE id = ?', id)
+    if (!u || u.admin) throw new ApiError(404, 'Usuario no encontrado')
+    const state = oneOf(b, 'state', 'estado', ['activo', 'baja'])
+    db.run('UPDATE users SET state = ? WHERE id = ?', state, id)
+    if (state === 'baja') for (const t of db.all<Trade>(`SELECT * FROM trades WHERE status = 'pending' AND ? IN (owner_id, proposer_id)`, id)) {
+      db.run(`UPDATE trades SET status = 'cancelled' WHERE id = ?`, t.id)
+      event(db, t, id, 'gone')
+      notify(db, t.owner_id === id ? t.proposer_id : t.owner_id, t.id, 'Una oferta se cerró', 'La otra cuenta ya no está disponible.')
+    }
+    notify(db, id, null, state === 'baja' ? 'Tu cuenta fue dada de baja' : u.state === 'pendiente' ? '¡Tu cuenta fue aprobada!' : 'Tu cuenta fue reactivada', state === 'baja' ? 'Escríbenos desde Ayuda si crees que es un error.' : 'Ya puedes publicar y ofertar.')
+    log(db, me, `${state === 'baja' ? 'Dio de baja' : u.state === 'pendiente' ? 'Aprobó' : 'Reactivó'} a ${u.name} (#${id})`)
+  })
+}
+export function listings(db: Db, q: string) {
+  return db.all(`SELECT l.id, l.title, l.platform, l.kind, l.price, l.plan, l.status, u.name AS user_name FROM listings l JOIN users u ON u.id = l.user_id
+    WHERE l.status <> 'removed' AND (l.title LIKE ? OR u.name LIKE ?) ORDER BY l.id DESC LIMIT 100`, `%${q.replace(/[%_]/g, '')}%`, `%${q.replace(/[%_]/g, '')}%`)
+}
+export function removeListing(db: Db, me: number, id: number, b: Body) {
+  db.tx(() => {
+    const l = db.get('SELECT user_id, title, status FROM listings WHERE id = ?', id)
+    if (!l || l.status === 'removed') throw new ApiError(404, 'Esta publicación ya no existe')
+    if (l.status === 'reserved') throw new ApiError(409, 'Está en un trato aceptado: resuelve primero el trato')
+    const reason = text(b, 'reason', 'motivo', 200, 4)
+    db.run(`UPDATE listings SET status = 'removed' WHERE id = ?`, id)
+    for (const t of db.all<Trade>(`SELECT * FROM trades WHERE listing_id = ? AND status = 'pending'`, id)) {
+      db.run(`UPDATE trades SET status = 'cancelled' WHERE id = ?`, t.id); event(db, t, l.user_id, 'gone')
+    }
+    notify(db, l.user_id, null, `Retiramos tu publicación: ${l.title}`, reason)
+    log(db, me, `Retiró “${l.title}”: ${reason}`)
+  })
+}
+export function announce(db: Db, me: number, b: Body) {
+  const title = text(b, 'title', 'Título', 60, 4), body = text(b, 'body', 'Mensaje', 200)
+  db.tx(() => {
+    for (const u of db.all('SELECT id FROM users WHERE admin = 0')) notify(db, u.id, null, title, body)
+    log(db, me, `Envió un aviso a todos: ${title}`)
+  })
+}
+export function resolve(db: Db, me: number, id: number, b: Body) {
+  const action = oneOf(b, 'action', 'decisión', ['liberar', 'devolver'])
+  resolveDispute(db, id, action)
+  log(db, me, `Trato #${id}: ${action === 'liberar' ? 'liberó el pago' : 'anuló y devolvió'}`)
+}
+
 export function overview(db: Db) {
-  const sum = (column: string, where: string): number => db.get(`SELECT COALESCE(sum(${column}), 0) AS n FROM deal_money WHERE ${where}`)!.n
+  const count = (sql: string): number => db.get(sql)!.n
+  const sum = (column: string, where: string) => count(`SELECT COALESCE(sum(${column}), 0) AS n FROM deal_money WHERE ${where}`)
   const trades = db.all(`SELECT t.id, t.status, t.dispute, t.created_at, l.title, o.name AS owner, p.name AS proposer,
       (SELECT cash FROM proposals WHERE trade_id = t.id ORDER BY id DESC LIMIT 1) AS cash
     FROM trades t JOIN listings l ON l.id = t.listing_id JOIN users o ON o.id = t.owner_id JOIN users p ON p.id = t.proposer_id
     WHERE EXISTS (SELECT 1 FROM deal_money m WHERE m.trade_id = t.id) ORDER BY (t.dispute <> '') DESC, t.id DESC LIMIT 200`)
   return {
-    rates: getRates(db),
+    rates: getRates(db), settings: getSettings(db), look: getLook(db),
     totals: {
       earned: sum('sale + swap', `status = 'released'`),
       pending: sum('sale + swap', `status IN ('due','held') AND trade_id IN (SELECT id FROM trades WHERE status = 'accepted')`),
       custody: sum('pay', `status = 'held'`),
-      completed: db.get(`SELECT count(*) AS n FROM trades WHERE status = 'completed'`)!.n,
-      users: db.get('SELECT count(*) AS n FROM users WHERE admin = 0')!.n,
+      completed: count(`SELECT count(*) AS n FROM trades WHERE status = 'completed'`),
+      users: count('SELECT count(*) AS n FROM users WHERE admin = 0'),
+      tickets: count(`SELECT count(*) AS n FROM tickets WHERE status = 'abierto'`),
+      disputes: count(`SELECT count(*) AS n FROM trades WHERE status = 'accepted' AND dispute <> ''`),
+      waiting: count(`SELECT count(*) AS n FROM users WHERE state = 'pendiente'`),
     },
+    tickets: allTickets(db),
     trades: trades.map(t => ({ ...t, parts: db.all('SELECT u.name, m.pay, m.payout, m.sale, m.swap, m.status FROM deal_money m JOIN users u ON u.id = m.user_id WHERE m.trade_id = ?', t.id) })),
+    log: db.all('SELECT a.id, a.action, a.created_at, u.name FROM admin_log a JOIN users u ON u.id = a.admin_id ORDER BY a.id DESC LIMIT 60'),
   }
 }

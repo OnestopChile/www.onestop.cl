@@ -1,64 +1,176 @@
-// Panel de administración: porcentajes, niveles, dinero y tratos.
+// Panel de administración.
 import { useState, type FormEvent } from 'react'
-import { api, clp, useApi, useSession, type Overview, type Rates } from '../lib.ts'
+import { Link, useSearchParams } from 'react-router-dom'
+import { BUNDLED, PLACES, chosen, imageUrl, type Place } from '../look.ts'
+import { ago, api, clp, useApi, useRemoteChange, useSession, type AdminListing, type AdminUser, type Look, type Overview, type Rates } from '../lib.ts'
 import { Empty, Err, Loading, ask } from '../ui.tsx'
+import { TICKET_STATE, topicName } from './Help.tsx'
+import { shrink } from './Publish.tsx'
 
 const MONEY: Record<string, string> = { due: 'Por pagar', held: 'Retenido', released: 'Liberado', refunded: 'Devuelto', void: 'Anulado' }
 const STATE: Record<string, string> = { accepted: 'En curso', completed: 'Completado', cancelled: 'Anulado' }
+const TABS = [['resumen', 'Resumen'], ['temas', 'Temas'], ['usuarios', 'Usuarios'], ['publicaciones', 'Publicaciones'], ['tratos', 'Transacciones'], ['comisiones', 'Comisiones'], ['apariencia', 'Apariencia'], ['bitacora', 'Bitácora']] as const
+type Props = { d: Overview; change: (path: string, method: string, body: object) => Promise<void> }
 
 export function AdminPage() {
-  const { me } = useSession()
-  const { data, error } = useApi<Overview>(me?.admin ? '/admin' : null)
-  const [fresh, set] = useState<Overview | null>(null), [err, setErr] = useState('')
+  const { me, refresh } = useSession(), [params, setParams] = useSearchParams()
+  const { data: d, error, reload, set } = useApi<Overview>(me?.admin ? '/admin' : null)
+  useRemoteChange(reload)
+  const [err, setErr] = useState('')
   if (!me?.admin) return <Empty title="Solo para administración" />
-  const d = fresh ?? data
   if (!d) return error ? <Err>{error}</Err> : <Loading />
-  const resolve = async (id: number, action: 'liberar' | 'devolver') => {
-    if (!await ask(action === 'liberar' ? `¿Dar por completado el trato ${id} y liberar el pago?` : `¿Anular el trato ${id} y devolver el dinero?`, action === 'liberar' ? 'Liberar' : 'Devolver')) return
-    try { set(await api(`/admin/trades/${id}/resolve`, 'POST', { action })); setErr('') } catch (e) { setErr((e as Error).message) }
+  const change: Props['change'] = async (path, method, body) => {
+    setErr('')
+    try { set(await api(`/admin/${path}`, method, body)); await refresh() } catch (e) { setErr((e as Error).message); throw e }
   }
-  const x = d.totals
+  const tab = params.get('ver') ?? 'resumen', x = d.totals
+  const pending: Record<string, number> = { temas: x.tickets, usuarios: x.waiting, tratos: x.disputes }
+  const go = (v: string) => { setErr(''); setParams({ ver: v }, { replace: true }) }
+  const p = { d, change }
   return <div className="admin">
     <h1>Administración</h1>
-    <dl className="stats">{[['Comisiones cobradas', clp(x.earned)], ['Comisiones por liberar', clp(x.pending)], ['Dinero retenido', clp(x.custody)], ['Tratos completados', x.completed], ['Usuarios', x.users]].map(([t, v]) =>
-      <div key={t}><dt>{t}</dt><dd>{v}</dd></div>)}</dl>
-    <RatesForm rates={d.rates} onSaved={set} />
-    <section><h2>Transacciones</h2><Err>{err}</Err>
-      {!d.trades.length && <p className="muted">Todavía no hay tratos aceptados.</p>}
-      <ul className="deals">{d.trades.map(t => <li key={t.id} className={t.dispute ? 'warnbox' : ''}>
-        <p><b>#{t.id} · {t.title}</b><span className="muted">{STATE[t.status]}</span></p>
-        <p className="muted small">{t.owner} y {t.proposer} · {new Date(t.created_at).toLocaleDateString('es-CL')}{t.cash > 0 && ` · dinero ${clp(t.cash)}`}</p>
-        <table><thead><tr><th>Persona</th><th>Pagó</th><th>Comisión</th><th>Recibe</th><th>Estado</th></tr></thead>
-          <tbody>{t.parts.map(p => <tr key={p.name}><td>{p.name}</td><td>{clp(p.pay)}</td><td>{clp(p.sale + p.swap)}</td><td>{clp(p.payout)}</td><td>{MONEY[p.status]}</td></tr>)}</tbody></table>
-        {t.dispute && <><p className="small">Problema: {t.dispute}</p><div className="actions"><button className="btn" onClick={() => resolve(t.id, 'liberar')}>Liberar pago</button><button className="btn ghost" onClick={() => resolve(t.id, 'devolver')}>Anular y devolver</button></div></>}
-      </li>)}</ul></section>
+    <div className="tabs" role="group" aria-label="Sección">{TABS.map(([v, t]) => <button key={v} aria-pressed={tab === v} onClick={() => go(v)}>{t}{pending[v] > 0 && <i className="count">{pending[v]}</i>}</button>)}</div>
+    <Err>{err}</Err>
+    {tab === 'resumen' && <Summary {...p} go={go} />}
+    {tab === 'temas' && <Tickets {...p} />}
+    {tab === 'usuarios' && <Users {...p} />}
+    {tab === 'publicaciones' && <Listings {...p} />}
+    {tab === 'tratos' && <Deals {...p} />}
+    {tab === 'comisiones' && <RatesForm {...p} />}
+    {tab === 'apariencia' && <Appearance {...p} />}
+    {tab === 'bitacora' && (d.log.length ? <ul className="deals">{d.log.map(l => <li key={l.id}><p className="small">{l.action}</p><p className="muted small">{l.name} · {ago(l.created_at)}</p></li>)}</ul> : <p className="muted">Sin movimientos todavía.</p>)}
   </div>
 }
 
-function RatesForm({ rates, onSaved }: { rates: Rates; onSaved: (o: Overview) => void }) {
-  const text = (n: number) => String(n).replace('.', ',')
-  const [sale, setSale] = useState(text(rates.sale)), [swap, setSwap] = useState(text(rates.swap))
-  const [levels, setLevels] = useState(rates.levels.map(l => ({ id: l.id, name: l.name, extra: text(l.extra), turns: text(l.turns) })))
-  const [msg, setMsg] = useState<{ ok?: string; error?: string }>({})
-  const num = (s: string) => s.trim() ? Number(s.replace(',', '.')) : NaN
-  const edit = (i: number, k: 'name' | 'extra' | 'turns', v: string) => setLevels(c => c.map((l, j) => j === i ? { ...l, [k]: v } : l))
-  const save = async (e: FormEvent) => {
+function Summary({ d, change, go }: Props & { go: (v: string) => void }) {
+  const x = d.totals, [title, setTitle] = useState(''), [body, setBody] = useState(''), [sent, setSent] = useState(false)
+  const todo = ([['temas', x.tickets, 'tema espera tu respuesta', 'temas esperan tu respuesta'], ['tratos', x.disputes, 'trato con dinero retenido por un problema', 'tratos con dinero retenido por un problema'], ['usuarios', x.waiting, 'cuenta espera aprobación', 'cuentas esperan aprobación']] as const).filter(t => t[1] > 0)
+  const send = async (e: FormEvent) => {
     e.preventDefault()
-    try {
-      onSaved(await api('/admin/rates', 'PUT', { sale: num(sale), swap: num(swap), levels: levels.map(l => ({ id: l.id, name: l.name, extra: num(l.extra), turns: num(l.turns) })) }))
-      setMsg({ ok: 'Guardado' })
-    } catch (err) { setMsg({ error: (err as Error).message }) }
+    if (!await ask(`¿Enviar “${title}” a todas las personas?`, 'Enviar')) return
+    await change('announce', 'POST', { title, body }).then(() => { setTitle(''); setBody(''); setSent(true) }, () => {})
   }
-  return <section><h2>Porcentajes</h2><form className="form" onSubmit={save}>
-    <div className="two"><label>Venta (% sobre el dinero)<input inputMode="decimal" name="sale" value={sale} onChange={e => setSale(e.target.value)} /></label>
-      <label>Intercambio (% cada parte)<input inputMode="decimal" name="swap" value={swap} onChange={e => setSwap(e.target.value)} /></label></div>
-    <div className="levels"><span>Nivel</span><span>Extra %</span><span>Carrusel</span>{levels.map((l, i) => [
+  return <>
+    <section><h2>Pendientes</h2>{todo.length ? <ul className="deals">{todo.map(([v, n, one, many]) => <li key={v}><button className="link" onClick={() => go(v)}>{n} {n === 1 ? one : many}</button></li>)}</ul> : <p className="muted">Nada pendiente.</p>}</section>
+    <dl className="stats">{[['Comisiones cobradas', clp(x.earned)], ['Comisiones por liberar', clp(x.pending)], ['Dinero retenido', clp(x.custody)], ['Tratos completados', x.completed], ['Usuarios', x.users]].map(([t, v]) =>
+      <div key={t}><dt>{t}</dt><dd>{v}</dd></div>)}</dl>
+    <section><h2>Aviso a todos</h2><form className="form" onSubmit={send}>
+      <label>Título<input value={title} maxLength={60} onChange={e => { setTitle(e.target.value); setSent(false) }} /></label>
+      <label>Mensaje (opcional)<textarea rows={2} maxLength={200} value={body} onChange={e => setBody(e.target.value)} /></label>
+      {sent && <p className="note" role="status">Aviso enviado</p>}
+      <button className="btn" disabled={title.trim().length < 4}>Enviar aviso</button></form></section>
+  </>
+}
+
+function Tickets({ d }: Props) {
+  return d.tickets.length ? <ul className="items">{d.tickets.map(k => <li key={k.id}><Link className={`item ${k.status === 'abierto' ? 'unread' : ''}`} to={`/ayuda/${k.id}`}>
+    <span className="name"><b>{topicName(k)}</b><small>{k.user_name} · {TICKET_STATE[k.status]}{k.trade_id ? ` · trato #${k.trade_id}` : ''}</small></span><span className="end"><small>{ago(k.updated_at)}</small></span></Link></li>)}</ul>
+    : <p className="muted">Nadie ha levantado un tema.</p>
+}
+
+function Users({ d, change }: Props) {
+  const [q, setQ] = useState(''), { data, reload } = useApi<AdminUser[]>(`/admin/users?q=${encodeURIComponent(q)}`)
+  const set = async (u: AdminUser, state: 'activo' | 'baja') => {
+    if (state === 'baja' && !await ask(`¿Dar de baja a ${u.name}? No podrá publicar ni negociar, y se cierran sus ofertas pendientes.`, 'Dar de baja')) return
+    await change(`users/${u.id}`, 'POST', { state }).then(reload, () => {})
+  }
+  return <>
+    <label className="check"><input type="checkbox" checked={d.settings.approve} onChange={e => change('settings', 'PUT', { approve: e.target.checked }).catch(() => {})} />Las cuentas nuevas necesitan mi aprobación</label>
+    <input type="search" value={q} onChange={e => setQ(e.target.value)} placeholder="Buscar por nombre o correo" aria-label="Buscar personas" />
+    {!data ? <Loading /> : <ul className="deals">{data.map(u => <li key={u.id}>
+      <p><b>{u.name}</b><span className={`state ${u.state}`}>{u.state === 'activo' ? 'Activa' : u.state === 'baja' ? 'De baja' : 'Por aprobar'}</span></p>
+      <p className="muted small">{u.email} · {u.phone}<br />{[u.comuna, u.region].filter(Boolean).join(', ')} · {u.listings} publicadas · {u.completed} tratos</p>
+      <div className="actions">{u.state !== 'activo' && <button className="btn" onClick={() => set(u, 'activo')}>{u.state === 'pendiente' ? 'Aceptar' : 'Reactivar'}</button>}
+        {u.state !== 'baja' && <button className="btn ghost" onClick={() => set(u, 'baja')}>{u.state === 'pendiente' ? 'Rechazar' : 'Dar de baja'}</button>}</div></li>)}</ul>}
+  </>
+}
+
+function Listings({ change }: Props) {
+  const [q, setQ] = useState(''), { data, reload } = useApi<AdminListing[]>(`/admin/listings?q=${encodeURIComponent(q)}`)
+  const [target, setTarget] = useState<number | null>(null), [reason, setReason] = useState('')
+  const remove = async (e: FormEvent) => { e.preventDefault(); await change(`listings/${target}/remove`, 'POST', { reason }).then(() => { setTarget(null); setReason(''); reload() }, () => {}) }
+  return <>
+    <input type="search" value={q} onChange={e => setQ(e.target.value)} placeholder="Buscar publicación o persona" aria-label="Buscar publicaciones" />
+    {!data ? <Loading /> : <ul className="deals">{data.map(l => <li key={l.id}>
+      <p><Link to={`/p/${l.id}`}><b>{l.title}</b></Link><span>{l.price ? clp(l.price) : ''}</span></p>
+      <p className="muted small">{l.user_name} · {l.plan} · {l.status === 'active' ? 'Visible' : l.status === 'paused' ? 'Pausada' : l.status === 'reserved' ? 'Reservada' : 'Intercambiada'}</p>
+      {target === l.id ? <form className="mini-form" onSubmit={remove}><label>Motivo (lo verá la persona)<input value={reason} maxLength={200} onChange={e => setReason(e.target.value)} autoFocus /></label>
+        <div className="actions"><button className="btn danger" disabled={reason.trim().length < 4}>Retirar</button><button type="button" className="btn ghost" onClick={() => setTarget(null)}>Volver</button></div></form>
+        : l.status !== 'reserved' && <button className="link" onClick={() => { setTarget(l.id); setReason('') }}>Retirar publicación</button>}</li>)}</ul>}
+  </>
+}
+
+function Deals({ d, change }: Props) {
+  const resolve = async (id: number, action: 'liberar' | 'devolver') => {
+    if (await ask(action === 'liberar' ? `¿Dar por completado el trato ${id} y liberar el pago?` : `¿Anular el trato ${id} y devolver el dinero?`, action === 'liberar' ? 'Liberar' : 'Devolver')) await change(`trades/${id}/resolve`, 'POST', { action }).catch(() => {})
+  }
+  return !d.trades.length ? <p className="muted">Todavía no hay tratos aceptados.</p> : <ul className="deals">{d.trades.map(t => <li key={t.id} className={t.dispute ? 'warnbox' : ''}>
+    <p><b>#{t.id} · {t.title}</b><span className="muted">{STATE[t.status]}</span></p>
+    <p className="muted small">{t.owner} y {t.proposer} · {new Date(t.created_at).toLocaleDateString('es-CL')}{t.cash > 0 && ` · dinero ${clp(t.cash)}`}</p>
+    <table><thead><tr><th>Persona</th><th>Pagó</th><th>Comisión</th><th>Recibe</th><th>Estado</th></tr></thead>
+      <tbody>{t.parts.map(p => <tr key={p.name}><td>{p.name}</td><td>{clp(p.pay)}</td><td>{clp(p.sale + p.swap)}</td><td>{clp(p.payout)}</td><td>{MONEY[p.status]}</td></tr>)}</tbody></table>
+    {t.dispute && <><p className="small">Problema: {t.dispute}</p><div className="actions"><button className="btn" onClick={() => resolve(t.id, 'liberar')}>Liberar pago</button><button className="btn ghost" onClick={() => resolve(t.id, 'devolver')}>Anular y devolver</button></div></>}
+  </li>)}</ul>
+}
+
+const show = (n: number) => String(n).replace('.', ',')
+const num = (s: string) => Number(s.trim().replace(',', '.') || 0)
+const form = (r: Rates) => ({ sale: show(r.sale), swap: show(r.swap), levels: r.levels.map(l => ({ id: l.id, name: l.name, extra: show(l.extra), turns: show(l.turns) })) })
+function RatesForm({ d, change }: Props) {
+  const [f, set] = useState(() => form(d.rates)), [ok, setOk] = useState(false), [error, setError] = useState('')
+  const up = (x: Partial<typeof f>) => { setOk(false); set(c => ({ ...c, ...x })) }
+  const edit = (i: number, k: 'name' | 'extra' | 'turns', v: string) => up({ levels: f.levels.map((l, j) => j === i ? { ...l, [k]: v } : l) })
+  const remove = async (i: number) => {
+    const l = f.levels[i]
+    if (l.id && !await ask(`¿Eliminar el nivel ${l.name}? Sus publicaciones pasan a ${f.levels[0].name}. Se aplica al guardar.`, 'Eliminar')) return
+    up({ levels: f.levels.filter((_, j) => j !== i) })
+  }
+  const save = async (e: FormEvent) => {
+    e.preventDefault(); setError('')
+    try {
+      await change('rates', 'PUT', { sale: num(f.sale), swap: num(f.swap), levels: f.levels.map(l => ({ id: l.id, name: l.name, extra: num(l.extra), turns: num(l.turns) })) })
+      // Los niveles nuevos vuelven con su identificador: hay que quedarse con él.
+      const fresh = await api<Overview>('/admin'); set(form(fresh.rates)); setOk(true)
+    } catch (err) { setError((err as Error).message) }
+  }
+  return <form className="form" onSubmit={save}>
+    <div className="two"><label>Venta (% sobre el dinero)<input inputMode="decimal" name="sale" value={f.sale} onChange={e => up({ sale: e.target.value })} /></label>
+      <label>Intercambio (% cada parte)<input inputMode="decimal" name="swap" value={f.swap} onChange={e => up({ swap: e.target.value })} /></label></div>
+    <div className="levels"><span>Nivel</span><span>Extra %</span><span>Carrusel</span><span />{f.levels.map((l, i) => [
       <input key={`n${i}`} aria-label={`Nombre del nivel ${i + 1}`} value={l.name} maxLength={20} onChange={e => edit(i, 'name', e.target.value)} />,
       <input key={`e${i}`} aria-label={`Extra de ${l.name}`} inputMode="decimal" value={l.extra} onChange={e => edit(i, 'extra', e.target.value)} />,
-      <input key={`t${i}`} aria-label={`Apariciones de ${l.name}`} inputMode="numeric" value={l.turns} onChange={e => edit(i, 'turns', e.target.value)} />])}</div>
-    {levels.length < 8 && <button type="button" className="link" onClick={() => setLevels(c => [...c, { id: '', name: '', extra: '0', turns: '1' }])}>Agregar nivel</button>}
+      <input key={`t${i}`} aria-label={`Apariciones de ${l.name}`} inputMode="numeric" value={l.turns} onChange={e => edit(i, 'turns', e.target.value)} />,
+      i ? <button key={`x${i}`} type="button" className="btn danger small-btn" aria-label={`Eliminar ${l.name || 'nivel nuevo'}`} onClick={() => remove(i)}>Eliminar</button> : <span key={`x${i}`} className="muted small">Base</span>])}</div>
+    {f.levels.length < 8 && <button type="button" className="link" onClick={() => up({ levels: [...f.levels, { id: '', name: '', extra: '0', turns: '1' }] })}>Agregar nivel</button>}
     <p className="muted small">“Carrusel” es cuántas veces aparece en cada vuelta (0: no aparece). Los cambios valen para los tratos que se acepten desde ahora.</p>
-    <Err>{msg.error}</Err>{msg.ok && <p className="note" role="status">{msg.ok}</p>}
+    <Err>{error}</Err>{ok && <p className="note" role="status">Guardado</p>}
     <button className="btn cta">Guardar porcentajes</button>
-  </form></section>
+  </form>
+}
+
+function Appearance({ d, change }: Props) {
+  const [look, set] = useState<Look>(d.look), [ok, setOk] = useState(false), [busy, setBusy] = useState(false), [error, setError] = useState('')
+  const up = (x: Partial<Look>) => { setOk(false); set(c => ({ ...c, ...x })) }
+  const pick = (place: Place, v: string) => { setOk(false); set(c => ({ ...c, fondos: { ...c.fondos, [place]: v } })) }
+  const upload = async (place: Place, file?: File) => {
+    if (!file) return
+    setBusy(true); setError('')
+    try { const { name } = await api('/uploads', 'POST', await shrink(file)); pick(place, name) } catch (e) { setError((e as Error).message) }
+    setBusy(false)
+  }
+  const save = async (e: FormEvent) => { e.preventDefault(); setError(''); await change('look', 'PUT', look).then(() => setOk(true), x => setError(x.message)) }
+  return <form className="form" onSubmit={save}>
+    <div className="two"><label>Portada, primera línea<input value={look.title1} maxLength={24} placeholder="Cambia. Vende." onChange={e => up({ title1: e.target.value })} /></label>
+      <label>Segunda línea<input value={look.title2} maxLength={24} placeholder="Sigue jugando." onChange={e => up({ title2: e.target.value })} /></label></div>
+    <label>Qué tanto se ven los fondos: {look.level ?? 13}%<input type="range" min={0} max={60} value={look.level ?? 13} onChange={e => up({ level: Number(e.target.value) })} /></label>
+    <ul className="looks">{(Object.keys(PLACES) as Place[]).map(place => { const v = chosen(look, place), url = imageUrl(v)
+      return <li key={place}><div className="thumb">{url ? <img src={url} alt="" /> : <span className="muted small">Sin imagen</span>}</div>
+        <div><b>{PLACES[place]}</b>
+          <select aria-label={`Imagen de ${PLACES[place]}`} value={v} onChange={e => pick(place, e.target.value)}>
+            {Object.keys(BUNDLED).map((k, i) => <option key={k} value={k}>Imagen {i + 1}</option>)}<option value="ninguno">Sin imagen</option>
+            {!BUNDLED[v] && v !== 'ninguno' && <option value={v}>Imagen subida</option>}</select>
+          <label className="link">{busy ? 'Subiendo…' : 'Subir otra imagen'}<input type="file" accept="image/*" className="sr" disabled={busy} onChange={e => { upload(place, e.target.files?.[0]); e.target.value = '' }} /></label></div></li> })}</ul>
+    <Err>{error}</Err>{ok && <p className="note" role="status">Guardado</p>}
+    <button className="btn cta" disabled={busy}>Guardar apariencia</button>
+  </form>
 }

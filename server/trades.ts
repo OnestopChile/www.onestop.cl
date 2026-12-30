@@ -59,7 +59,7 @@ function addProposal(db: Db, t: Trade, me: number, other: number, b: Body) {
 export function createTrade(db: Db, me: number, b: Body): number {
   return db.tx(() => {
     const l = db.get('SELECT * FROM listings WHERE id = ?', Number(b.listing_id) || 0)
-    if (!l || l.status !== 'active') throw new ApiError(409, 'Esta publicación ya no está disponible')
+    if (!l || l.status !== 'active' || db.get('SELECT state FROM users WHERE id = ?', l.user_id)!.state !== 'activo') throw new ApiError(409, 'Esta publicación ya no está disponible')
     if (l.user_id === me) throw bad('No puedes hacer una oferta por tu propia publicación')
     const open = db.get(`SELECT id FROM trades WHERE listing_id = ? AND proposer_id = ? AND status = 'pending'`, l.id, me)
     if (open) throw new ApiError(409, 'Ya tienes una oferta abierta por esta publicación', { trade_id: open.id })

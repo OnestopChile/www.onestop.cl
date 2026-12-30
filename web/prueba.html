@@ -21,6 +21,7 @@ button[aria-pressed=true] { background: #fff; color: #12151c }
 .phone { flex: none; background: #1a1d2c; box-shadow: 0 0 40px #2ee6e033; border-radius: 44px; padding: 11px }
 .screen { overflow: hidden; border-radius: 34px; background: #090a12 }
 iframe { display: block; border: 0; transform-origin: 0 0 }
+#web { padding: 6px 24px 34px } #web iframe { width: 100%; max-width: 1180px; height: min(820px, 82vh); margin: auto; border-radius: 14px; background: #090a12; box-shadow: 0 0 40px #2ee6e033 }
 section { background: #12151c; color: #f1f3f6; padding: 34px 24px 44px }
 h2 { margin: 0 auto 18px; max-width: 1080px; font-size: 1.5rem; font-weight: 800; font-stretch: 112%; line-height: 1.1 }
 ol { margin: 0 auto; padding: 0; max-width: 1080px; list-style: none; display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 22px 30px }
@@ -45,11 +46,16 @@ section p { max-width: 1080px; margin: 26px auto 0; color: #b9c0cc }
       <button data-look="dark" aria-pressed="true">Oscuro</button>
       <button data-look="light" aria-pressed="false">Claro</button>
     </div>
+    <div class="seg" role="group" aria-label="Vista" id="view">
+      <button data-view="stage" aria-pressed="true">Teléfonos</button>
+      <button data-view="web" aria-pressed="false">Panel web (admin)</button>
+    </div>
     <button id="una">Ver sin marco</button>
     <button id="reset">Empezar de nuevo</button>
   </div>
 </header>
 <main id="stage"></main>
+<div id="web" hidden></div>
 <section>
   <h2>Prueba la app completa</h2>
   <ol>
@@ -57,7 +63,7 @@ section p { max-width: 1080px; margin: 26px auto 0; color: #b9c0cc }
     <li><b>Pide algo extra</b>Cata tiene un aviso en Tratos. Ábrelo, toca “Pedir más”, marca Crash Bandicoot y envía la propuesta.</li>
     <li><b>Mira el otro lado</b>El aviso aparece al instante en el teléfono de Nico. Abre el trato y acéptalo.</li>
     <li><b>Paga y entrega</b>Acepta el trato, paga (es de prueba), elige cómo se entrega y da la conformidad en ambos teléfonos.</li>
-    <li><b>Mira el panel de administración</b>Elige “Admin” en la lista de arriba del teléfono: porcentajes, dinero retenido y transacciones.</li>
+    <li><b>Mira el panel de administración</b>Toca “Panel web (admin)” arriba: temas de soporte, usuarios, publicaciones, transacciones, comisiones y fondos. En Perfil → Ayuda y soporte puedes escribirle desde un teléfono.</li>
     <li><b>Publica un juego</b>Publícalo en un teléfono y búscalo en Explorar del otro.</li>
   </ol>
   <p>Las personas y publicaciones son de ejemplo. Todo vuelve al inicio al recargar esta página.</p>
@@ -98,8 +104,23 @@ section p { max-width: 1080px; margin: 26px auto 0; color: #b9c0cc }
     f.onload = () => { try { paint(f); mount(f.contentDocument) } catch (e) { direct() } }
     screen.append(f); phone.append(screen); stage.append(phone)
   }
+  // La vista web se abre la primera vez que se pide y comparte los datos con los teléfonos.
+  const show = d => {
+    const web = d.view === 'web'
+    if (web && !$('web').firstChild) {
+      const f = document.createElement('iframe')
+      f.name = 'g4a-3'; f.title = 'Panel de administración en la web'
+      f.srcdoc = '<!doctype html><html lang="es-CL"><meta name="viewport" content="width=device-width"><body>'
+      f.onload = () => { try { paint(f); mount(f.contentDocument) } catch (e) { fail(e) } }
+      $('web').append(f)
+    }
+    $('web').hidden = !web; stage.hidden = web; $('size').hidden = web
+  }
   const fit = () => {
     if (!stage.isConnected) return
+    const panel = $('web').firstChild
+    if (panel) paint(panel)
+    if (stage.hidden) return
     const cw = document.documentElement.clientWidth
     const k = Math.min(1, Math.max(Math.min((cw - 120) / 2 / w, (innerHeight - stage.offsetTop - 50) / h), Math.min(.62, (cw - 120) / 2 / w)))
     for (const f of stage.querySelectorAll('iframe')) {
@@ -110,6 +131,7 @@ section p { max-width: 1080px; margin: 26px auto 0; color: #b9c0cc }
   }
   const start = () => {
     delete window.gms4all
+    $('web').replaceChildren(); document.querySelector('#view button').click()
     stage.replaceChildren(); add('1', 'Cata'); add('2', 'Nico'); fit()
     // Si los marcos no abren en este navegador, muestra la app directamente.
     clearTimeout(timer)
@@ -123,6 +145,7 @@ section p { max-width: 1080px; margin: 26px auto 0; color: #b9c0cc }
   })
   pick('size', d => { w = +d.w; h = +d.h })
   pick('look', d => { look = d.look })
+  pick('view', show)
   $('reset').addEventListener('click', start)
   $('una').addEventListener('click', direct)
   addEventListener('resize', fit)

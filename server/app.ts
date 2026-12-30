@@ -6,8 +6,9 @@ import type { Db } from './store.ts'
 import { ApiError, bad, oneOf, text } from './errors.ts'
 import { createListing, findListings, getListing, searchGames, setListingStatus, updateListing } from './listings.ts'
 import { platformById, platforms } from './platforms.ts'
-import { overview, requireAdmin } from './admin.ts'
-import { getRates, setRates } from './rates.ts'
+import * as admins from './admin.ts'
+import { getRates } from './rates.ts'
+import * as support from './support.ts'
 import * as checkout from './checkout.ts'
 import { alertCount, latestAlert, listAlerts, readAlerts } from './notify.ts'
 import * as trades from './trades.ts'
@@ -63,6 +64,13 @@ export function createApp(db: Db, opt: Options) {
     await next()
   })
   const auth = (c: Context<Env>) => { const me = c.get('me'); if (!me) throw new ApiError(401, 'Inicia sesión para continuar'); return me }
+  /** Para publicar y negociar, la cuenta tiene que estar aprobada y vigente. */
+  const member = (c: Context<Env>) => {
+    const me = auth(c), state = db.get('SELECT state FROM users WHERE id = ?', me)!.state
+    if (state === 'pendiente') throw new ApiError(403, 'Tu cuenta está en revisión. Te avisaremos cuando se apruebe.')
+    if (state === 'baja') throw new ApiError(403, 'Tu cuenta está dada de baja. Escríbenos desde Ayuda.')
+    return me
+  }
   const body = async (c: Context): Promise<Record<string, unknown>> => {
     if (Number(c.req.header('content-length') ?? 0) > 64_000) throw new ApiError(413, 'Demasiados datos')
     const b = await c.req.json().catch(() => null)
@@ -92,7 +100,7 @@ export function createApp(db: Db, opt: Options) {
   app.get('/api/me', c => {
     const me = c.get('me')
     if (!me) return c.json({ user: null })
-    return c.json({ user: { ...profile(me), ...db.get<Record<string, string>>('SELECT email, phone, admin FROM users WHERE id = ?', me)! }, unread: trades.unreadCount(db, me), alerts: alertCount(db, me), latest: latestAlert(db, me) })
+    return c.json({ user: { ...profile(me), ...db.get<Record<string, string>>('SELECT email, phone, admin, state FROM users WHERE id = ?', me)! }, unread: trades.unreadCount(db, me), alerts: alertCount(db, me), latest: latestAlert(db, me) })
   })
   app.post('/api/register', async c => {
     const b = await body(c)
@@ -104,7 +112,8 @@ export function createApp(db: Db, opt: Options) {
     if (!signupLimit(ip(c))) throw new ApiError(429, 'Demasiadas cuentas nuevas desde tu conexión. Intenta más tarde.')
     const hash = await hashPassword(b.password)
     if (db.get('SELECT 1 FROM users WHERE email = ?', email)) throw new ApiError(409, 'Ya existe una cuenta con ese correo')
-    return start(c, db.insert('INSERT INTO users (email, password, name, phone, region, comuna, created_at) VALUES (?,?,?,?,?,?,?)', email, hash, name, phone, region, comuna, Date.now()))
+    const state = admins.getSettings(db).approve ? 'pendiente' : 'activo'
+    return start(c, db.insert('INSERT INTO users (email, password, name, phone, region, comuna, created_at, state) VALUES (?,?,?,?,?,?,?,?)', email, hash, name, phone, region, comuna, Date.now(), state))
   })
   app.post('/api/login', async c => {
     const b = await body(c)
@@ -158,8 +167,8 @@ export function createApp(db: Db, opt: Options) {
     const open = me && db.get(`SELECT id FROM trades WHERE listing_id = ? AND proposer_id = ? AND status = 'pending'`, l.id, me)
     return c.json({ ...l, owner: profile(l.user_id), open_trade: open ? open.id : null })
   })
-  app.post('/api/listings', async c => c.json({ id: createListing(db, auth(c), await body(c), opt.photos.has) }))
-  app.put('/api/listings/:id', async c => { updateListing(db, auth(c), id(c), await body(c), opt.photos.has); return c.json({ id: id(c) }) })
+  app.post('/api/listings', async c => c.json({ id: createListing(db, member(c), await body(c), opt.photos.has) }))
+  app.put('/api/listings/:id', async c => { updateListing(db, member(c), id(c), await body(c), opt.photos.has); return c.json({ id: id(c) }) })
   app.post('/api/listings/:id/status', async c => {
     const me = auth(c)
     setListingStatus(db, me, id(c), oneOf(await body(c), 'status', 'estado', ['active', 'paused', 'removed']))
@@ -189,25 +198,44 @@ export function createApp(db: Db, opt: Options) {
   app.get('/api/notifications', c => c.json(listAlerts(db, auth(c))))
   app.post('/api/notifications/read', c => { readAlerts(db, auth(c)); return c.json({ ok: true }) })
 
-  // ----- Comisiones y administración -----
+  // ----- Comisiones y apariencia -----
   app.get('/api/rates', c => c.json(getRates(db)))
-  const admin = (c: Context<Env>) => { const me = auth(c); requireAdmin(db, me); return me }
-  app.get('/api/admin', c => { admin(c); return c.json(overview(db)) })
-  app.put('/api/admin/rates', async c => { admin(c); setRates(db, await body(c)); return c.json(overview(db)) })
-  app.post('/api/admin/trades/:id/resolve', async c => {
-    admin(c)
-    checkout.resolveDispute(db, id(c), oneOf(await body(c), 'action', 'decisión', ['liberar', 'devolver']))
-    return c.json(overview(db))
-  })
+  app.get('/api/look', c => c.json(admins.getLook(db)))
+
+  // ----- Soporte -----
+  app.get('/api/tickets', c => c.json(support.myTickets(db, auth(c))))
+  app.post('/api/tickets', async c => c.json({ id: support.createTicket(db, auth(c), await body(c)) }))
+  app.get('/api/tickets/:id', c => c.json(support.getTicket(db, auth(c), id(c))))
+  app.post('/api/tickets/:id/messages', async c => { const me = auth(c); support.reply(db, me, id(c), await body(c)); return c.json(support.getTicket(db, me, id(c))) })
+  app.post('/api/tickets/:id/status', async c => { const me = auth(c); support.setTicketStatus(db, me, id(c), await body(c)); return c.json(support.getTicket(db, me, id(c))) })
+
+  // ----- Administración -----
+  const admin = (c: Context<Env>) => { const me = auth(c); admins.requireAdmin(db, me); return me }
+  app.get('/api/admin', c => { admin(c); return c.json(admins.overview(db)) })
+  app.get('/api/admin/users', c => { admin(c); return c.json(admins.users(db, (c.req.query('q') ?? '').slice(0, 60))) })
+  app.get('/api/admin/listings', c => { admin(c); return c.json(admins.listings(db, (c.req.query('q') ?? '').slice(0, 60))) })
+  const change = (method: 'post' | 'put', path: string, fn: (me: number, c: Context<Env>, b: Record<string, unknown>) => void) =>
+    app[method](`/api/admin/${path}`, async c => { const me = admin(c); fn(me, c, await body(c)); return c.json(admins.overview(db)) })
+  change('put', 'rates', (me, _, b) => admins.saveRates(db, me, b))
+  change('put', 'settings', (me, _, b) => admins.saveSettings(db, me, b))
+  change('put', 'look', (me, _, b) => admins.setLook(db, me, b, opt.photos.has))
+  change('post', 'announce', (me, _, b) => admins.announce(db, me, b))
+  change('post', 'users/:id', (me, c, b) => admins.setUserState(db, me, id(c), b))
+  change('post', 'listings/:id/remove', (me, c, b) => admins.removeListing(db, me, id(c), b))
+  change('post', 'trades/:id/resolve', (me, c, b) => admins.resolve(db, me, id(c), b))
 
   // ----- Tratos -----
   app.get('/api/trades', c => c.json(trades.listTrades(db, auth(c))))
-  app.post('/api/trades', async c => c.json({ id: trades.createTrade(db, auth(c), await body(c)) }))
+  app.post('/api/trades', async c => c.json({ id: trades.createTrade(db, member(c), await body(c)) }))
   const view = (me: number, trade: number) => ({ ...trades.getTrade(db, me, trade), test_payments: !!opt.testPayments })
   app.get('/api/trades/:id', c => c.json(view(auth(c), id(c))))
   const action = (path: string, fn: (db: Db, me: number, id: number, b: Record<string, unknown>) => void) =>
     app.post(`/api/trades/:id/${path}`, async c => { const me = auth(c); fn(db, me, id(c), await body(c)); return c.json(view(me, id(c))) })
-  action('counter', trades.counter); action('accept', trades.accept); action('close', trades.close)
+  const active = (fn: typeof trades.counter) => (db: Db, me: number, id: number, b: Record<string, unknown>) => {
+    if (db.get('SELECT state FROM users WHERE id = ?', me)!.state !== 'activo') throw new ApiError(403, 'Tu cuenta no puede negociar ahora. Escríbenos desde Ayuda.')
+    fn(db, me, id, b)
+  }
+  action('counter', active(trades.counter)); action('accept', active(trades.accept)); action('close', trades.close)
   action('complete', (db, me, id) => { trades.complete(db, me, id); checkout.announceDeadline(db, id) }); action('messages', trades.say); action('rating', trades.rate)
   action('pay', (db, me, id) => checkout.pay(db, me, id, !!opt.testPayments))
   action('address', checkout.setAddress); action('ship', checkout.ship); action('dispute', checkout.dispute); action('solved', checkout.withdrawDispute)

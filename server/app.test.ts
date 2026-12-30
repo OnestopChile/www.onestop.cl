@@ -279,6 +279,7 @@ test('comisión: base más el nivel, fija desde que se acepta, y no se puede baj
   const rates = { ...panel.rates, sale: 8, swap: 3, levels: [...panel.rates.levels, { name: 'Zelda', extra: 12, turns: 4 }] }
   assert.equal((await jefa('PUT', '/api/admin/rates', { ...rates, sale: 90 })).status, 400)
   assert.equal((await jefa('PUT', '/api/admin/rates', { ...rates, levels: rates.levels.slice(1) })).status, 400)
+  assert.equal((await jefa('PUT', '/api/admin/rates', { ...rates, levels: [...rates.levels, { name: 'Kratos', extra: 1, turns: 1 }] })).status, 400)
   assert.equal((await jefa('PUT', '/api/admin/rates', rates)).data.rates.levels.length, 4)
   // Lo ya aceptado no cambia; lo nuevo usa los porcentajes nuevos
   assert.equal((await ana('GET', `/api/trades/${t}`)).data.money.sale_rate, 15)
@@ -333,4 +334,64 @@ test('a los 7 días sin problemas informados el trato se cierra solo', async t =
   t.mock.timers.tick(7 * 864e5 + 1)
   autoRelease(db)
   assert.equal((await get(meet)).status, 'completed')
+})
+
+test('administración: eliminar un nivel devuelve sus publicaciones al de partida', async () => {
+  const { db, users: [ana, jefa] } = await setup('ana', 'jefa')
+  db.run(`UPDATE users SET admin = 1 WHERE email = 'jefa@x.cl'`)
+  const rates = (await jefa('GET', '/api/admin')).data.rates
+  const added = (await jefa('PUT', '/api/admin/rates', { ...rates, levels: [...rates.levels, { name: 'Zelda', extra: 12, turns: 2 }] })).data.rates
+  // Guardar de nuevo lo mismo tiene que funcionar
+  assert.equal((await jefa('PUT', '/api/admin/rates', added)).status, 200)
+  const l = await listing(ana, { plan: added.levels[3].id })
+  const res = await jefa('PUT', '/api/admin/rates', { ...added, levels: added.levels.slice(0, 2) })
+  assert.equal(res.data.rates.levels.length, 2)
+  assert.equal((await ana('GET', `/api/listings/${l}`)).data.plan, 'snake')
+})
+
+test('soporte: la persona levanta un tema, el dinero queda retenido y administración responde', async () => {
+  const { db, users: [ana, beto, jefa] } = await setup('ana', 'beto', 'jefa')
+  db.run(`UPDATE users SET admin = 1 WHERE email = 'jefa@x.cl'`)
+  const l = await listing(ana)
+  const t = (await beto('POST', '/api/trades', { listing_id: l, items: [l], cash: 5000, cash_from: 'me' })).data.id
+  await ana('POST', `/api/trades/${t}/accept`, { proposal_id: (await ana('GET', `/api/trades/${t}`)).data.proposals[0].id })
+  await beto('POST', `/api/trades/${t}/pay`)
+  assert.equal((await beto('POST', '/api/tickets', { topic: 'envios', option: 'no_llega', trade_id: t, body: 'corto' })).status, 400)
+  const k = (await beto('POST', '/api/tickets', { topic: 'envios', option: 'no_llega', trade_id: t, body: 'Han pasado cinco días y no llega' })).data.id
+  assert.ok((await ana('GET', `/api/trades/${t}`)).data.dispute)
+  assert.equal((await ana('GET', `/api/tickets/${k}`)).status, 404)
+  assert.ok((await jefa('GET', '/api/notifications')).data.some((n: any) => n.ticket_id === k))
+  assert.equal((await jefa('POST', `/api/tickets/${k}/messages`, { body: 'Lo estamos revisando' })).data.status, 'respondido')
+  assert.equal((await beto('GET', '/api/me')).data.latest.ticket_id, k)
+  assert.equal((await jefa('POST', `/api/admin/trades/${t}/resolve`, { action: 'devolver' })).data.totals.disputes, 0)
+  assert.equal((await beto('POST', `/api/tickets/${k}/status`, { status: 'cerrado' })).data.status, 'cerrado')
+})
+
+test('administración: aprobar, dar de baja, retirar publicaciones, avisar y cambiar fondos', async () => {
+  const { db, client, users: [ana, beto, jefa] } = await setup('ana', 'beto', 'jefa')
+  db.run(`UPDATE users SET admin = 1 WHERE email = 'jefa@x.cl'`)
+  assert.equal((await ana('PUT', '/api/admin/settings', { approve: true })).status, 403)
+  await jefa('PUT', '/api/admin/settings', { approve: true })
+  const nuevo = client()
+  await nuevo('POST', '/api/register', { email: 'z@x.cl', password: 'secreta123', name: 'Zoe', phone: '912345678' })
+  const me = (await nuevo('GET', '/api/me')).data.user
+  assert.equal(me.state, 'pendiente')
+  const item = { kind: 'game', platform: 'ps4', game_id: 'ps4:gtav', condition: 'bueno', completeness: 'completo', accepts_trade: true, accepts_money: true, price: 9000 }
+  assert.equal((await nuevo('POST', '/api/listings', item)).status, 403)
+  await jefa('POST', `/api/admin/users/${me.id}`, { state: 'activo' })
+  const l = await listing(nuevo), other = await listing(beto)
+  const offer = (await ana('POST', '/api/trades', { listing_id: l, items: [l], cash: 1000, cash_from: 'me' })).data.id
+  await jefa('POST', `/api/admin/users/${me.id}`, { state: 'baja' })
+  assert.equal((await ana('GET', `/api/listings/${l}`)).status, 404)
+  assert.equal((await ana('GET', `/api/trades/${offer}`)).data.status, 'cancelled')
+  assert.equal((await nuevo('POST', '/api/listings', item)).status, 403)
+  assert.equal((await nuevo('POST', '/api/tickets', { topic: 'cuenta', option: 'revision', body: 'Creo que es un error' })).status, 200)
+  await jefa('POST', `/api/admin/listings/${other}/remove`, { reason: 'No corresponde' })
+  assert.equal((await ana('GET', `/api/listings/${other}`)).status, 404)
+  await jefa('POST', '/api/admin/announce', { title: 'Mantención el lunes', body: '' })
+  assert.ok((await ana('GET', '/api/notifications')).data.some((n: any) => n.title === 'Mantención el lunes'))
+  assert.equal((await jefa('PUT', '/api/admin/look', { fondos: { inicio: 'http://malo.cl/x' }, title1: '', title2: '' })).status, 400)
+  await jefa('PUT', '/api/admin/look', { fondos: { inicio: 'f03', perfil: 'ninguno' }, level: 25, title1: 'Juega más', title2: '' })
+  assert.equal((await client()('GET', '/api/look')).data.fondos.inicio, 'f03')
+  assert.ok((await jefa('GET', '/api/admin')).data.log.length >= 5)
 })

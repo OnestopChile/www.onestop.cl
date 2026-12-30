@@ -3,6 +3,7 @@ import { Link, useSearchParams } from 'react-router-dom'
 import { REGIONS, api, useApi, useDebounced, useRemoteChange, useSession, type Listing, type Rates } from '../lib.ts'
 import { Empty, Err, Icon, Items, Loading } from '../ui.tsx'
 import { Carousel } from '../Carousel.tsx'
+import { cssUrl } from '../look.ts'
 
 /** Publicaciones destacadas: un carrusel por tipo. */
 function Featured({ kind, tick }: { kind: string | null; tick: number }) {
@@ -15,7 +16,7 @@ function Featured({ kind, tick }: { kind: string | null; tick: number }) {
 const FILTERS = ['q', 'platform', 'family', 'kind', 'region', 'accepts', 'match']
 const FAMILIES: [string, string][] = [['sony', 'PlayStation'], ['microsoft', 'Xbox'], ['nintendo', 'Nintendo'], ['retro', 'Retro']]
 export function Explore() {
-  const { me, platforms } = useSession()
+  const { me, platforms, look } = useSession()
   const [params, setParams] = useSearchParams()
   const [q, setQ] = useState(params.get('q') ?? '')
   const dq = useDebounced(q, 250)
@@ -38,7 +39,7 @@ export function Explore() {
   const [open, setOpen] = useState(active)
   const tab = (label: string, on: boolean, to: Record<string, string>) => <button aria-pressed={on} onClick={() => setParams(p => { p.delete('kind'); p.delete('match'); for (const k in to) p.set(k, to[k]); return p }, { replace: true })}>{label}</button>
   return <>
-    <div className="hero"><h1>Cambia. Vende.<br /><em>Sigue jugando.</em></h1></div>
+    <div className="hero" style={{ backgroundImage: `linear-gradient(90deg, #07080ff2 8%, #07080f99 55%, #07080f1a), ${cssUrl(look, 'portada')}` }}><h1>{look.title1 || 'Cambia. Vende.'}<br /><em>{look.title2 || 'Sigue jugando.'}</em></h1></div>
     <div className="families" role="group" aria-label="Familia de consola">{FAMILIES.map(([v, t]) => { const on = params.get('family') === v
       return <button key={v} className={v} aria-pressed={on} onClick={() => put('family', on ? '' : v)}>{t}</button> })}</div>
     <div className="searchbar"><Icon n="search" s={20} /><input type="search" value={q} onChange={e => setQ(e.target.value)} placeholder="Buscar juego, consola o accesorio" aria-label="Buscar publicaciones" />

@@ -1,5 +1,6 @@
 // Los tres pasos de un trato aceptado: pago retenido, entrega y conformidad.
 import { useState, type FormEvent } from 'react'
+import { Link } from 'react-router-dom'
 import { DELIVERY, RELEASE_DAYS, clp, type Trade } from '../lib.ts'
 import { Icon, MoneySummary, ask } from '../ui.tsx'
 import { METHODS, type Method } from '../../../server/delivery.ts'
@@ -12,7 +13,7 @@ export function Deal({ t, me, act, busy }: { t: Trade; me: number; act: Act; bus
   const p = t.proposals.at(-1)!, name = t.other.name, money = t.money, meetOnly = t.my_delivery === 'persona'
   const iSend = p.items.some(i => i.user_id === me), theySend = p.items.some(i => i.user_id !== me)
   const mine = t.shipments.find(s => s.user_id === me), theirs = t.shipments.find(s => s.user_id !== me)
-  const [method, setMethod] = useState<Method>('persona'), [tracking, setTracking] = useState(''), [address, setAddress] = useState(t.my_address), [reason, setReason] = useState('')
+  const [method, setMethod] = useState<Method>('persona'), [tracking, setTracking] = useState(''), [address, setAddress] = useState(t.my_address)
   const paid = t.all_paid, delivered = (!iSend || !!mine) && (!theySend || !!theirs), m = METHODS[method]
   let n = 0
   const submit = (e: FormEvent, path: string, body: object) => { e.preventDefault(); act(path, body) }
@@ -52,9 +53,7 @@ export function Deal({ t, me, act, busy }: { t: Trade; me: number; act: Act; bus
           <button className="btn cta" disabled={busy || !paid || !delivered || !!t.dispute} onClick={async () => { if (await ask(p.cash ? 'Confirma solo si recibiste todo y está bien. Con ambas conformidades se libera el pago.' : 'Confirma solo si recibiste todo y está bien.', 'Estoy conforme')) act('complete') }}>Estoy conforme</button></>}
       </Step>
     </ol>
-    {!t.dispute && <details><summary>Tengo un problema</summary><form className="mini-form" onSubmit={e => submit(e, 'dispute', { reason })}>
-      <label>¿Qué pasó?<textarea rows={2} value={reason} onChange={e => setReason(e.target.value)} maxLength={600} /></label>
-      <button className="btn danger" disabled={busy || reason.trim().length < 10}>Informar problema</button></form></details>}
+    <Link className="btn ghost" to={`/ayuda?tema=envios&trato=${t.id}`}>Tengo un problema con este trato</Link>
     {!t.dispute && !t.i_done && !t.they_done && !t.shipments.some(s => s.method !== 'persona') && <button className="link" disabled={busy} onClick={async () => { if (await ask('¿Cancelar el trato? Si hay un pago retenido, se devuelve.', 'Cancelar trato')) act('close') }}>Cancelar trato</button>}
   </section>
 }

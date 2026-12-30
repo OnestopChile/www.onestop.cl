@@ -4,13 +4,19 @@ export type Platform = { id: string; name: string; short: string; maker: string;
 export type Game = { id: string; platform: string; title: string; year: number | null }
 export type Wish = { id: number; kind: 'game' | 'console'; platform: string; game_id: string | null; title: string | null; year: number | null }
 export type Profile = { id: number; name: string; region: string; comuna: string; bio: string; created_at: number; rating: number | null; ratings: number; completed: number; wishes: Wish[] }
-export type Me = Profile & { email: string; phone: string; admin: number }
+export type Me = Profile & { email: string; phone: string; admin: number; state: 'activo' | 'pendiente' | 'baja' }
+export type Look = { fondos: Record<string, string>; level: number | null; title1: string; title2: string }
+export type Ticket = { id: number; user_id: number; user_name: string; topic: string; option: string; trade_id: number | null; status: 'abierto' | 'respondido' | 'cerrado'; created_at: number; updated_at: number }
+export type TicketFull = Ticket & { dispute: { status: string; dispute: string } | null; messages: { id: number; user_id: number; support: number; name: string; body: string; created_at: number }[] }
+export type AdminUser = { id: number; name: string; email: string; phone: string; region: string; comuna: string; state: 'activo' | 'pendiente' | 'baja'; listings: number; completed: number }
+export type AdminListing = { id: number; title: string; price: number | null; plan: string; status: string; user_name: string }
 export type Kind = 'game' | 'console' | 'accessory'
 import type { Delivery, Rates } from '../../server/kinds.ts'
 import type { Share } from '../../server/money.ts'
 export type Money = Share & { status: 'preview' | 'due' | 'held' | 'released' | 'refunded' | 'void' }
 export type Overview = {
-  rates: Rates; totals: { earned: number; pending: number; custody: number; completed: number; users: number }
+  rates: Rates; settings: { approve: boolean }; look: Look; tickets: Ticket[]; log: { id: number; action: string; created_at: number; name: string }[]
+  totals: { earned: number; pending: number; custody: number; completed: number; users: number; tickets: number; disputes: number; waiting: number }
   trades: { id: number; status: string; dispute: string; created_at: number; title: string; owner: string; proposer: string; cash: number
     parts: { name: string; pay: number; payout: number; sale: number; swap: number; status: string }[] }[]
 }
@@ -96,7 +102,7 @@ export function useDebounced<T>(v: T, ms = 180) {
   return d
 }
 
-export type Session = { me: Me | null; unread: number; alerts: number; refresh: () => Promise<void>; platforms: Platform[]; platform: (id: string) => Platform }
+export type Session = { look: Look; me: Me | null; unread: number; alerts: number; refresh: () => Promise<void>; platforms: Platform[]; platform: (id: string) => Platform }
 export const SessionCtx = createContext<Session>(null!)
 export const TourCtx = createContext<() => void>(() => {})
 export const useSession = () => useContext(SessionCtx)

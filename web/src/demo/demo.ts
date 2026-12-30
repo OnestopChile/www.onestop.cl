@@ -88,8 +88,8 @@ async function createServer(): Promise<Server> {
 export async function startDemo() {
   // En el ambiente de prueba los dos teléfonos son marcos de una misma página y comparten un solo servidor.
   const server = await (stage.gms4all ??= createServer())
-  // El primer teléfono parte como recién instalado (sin cuenta); el segundo ya es Nico.
-  setToken(window.name === 'g4a-2' ? '2' : null)
+  // El primer teléfono parte como recién instalado (sin cuenta); el segundo ya es Nico; la vista web ancha es quien administra.
+  setToken(window.name === 'g4a-2' ? '2' : window.name === 'g4a-3' ? '4' : null)
   net.photo = server.photo
   net.fetch = async (path, init) => {
     const headers = new Headers(init.headers)

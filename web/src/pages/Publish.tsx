@@ -5,7 +5,7 @@ import { net, ACCESSORIES, COMPLETE, CONDITION, DEFAULT_RATES, DELIVERY, api, le
 import { Choice, Cover, FeeTable, Empty, Err, Icon, Loading } from '../ui.tsx'
 
 /** Reduce la foto y de paso elimina sus metadatos (ubicación incluida). */
-async function shrink(file: File): Promise<Blob> {
+export async function shrink(file: File): Promise<Blob> {
   const img = await createImageBitmap(file).catch(() => { throw new Error(`No pudimos abrir “${file.name}”. Usa una foto JPG o PNG.`) })
   const k = Math.min(1, 1600 / Math.max(img.width, img.height)), c = document.createElement('canvas')
   c.width = Math.round(img.width * k); c.height = Math.round(img.height * k)

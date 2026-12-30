@@ -16,8 +16,9 @@ const money = { cash_out: 0, cash_in: 0, sale_rate: 0, sale: 0, swap_rate: 0, sw
 const trade: Trade = { money, all_paid: false, my_delivery: 'vendedor', their_delivery: 'vendedor', release_at: null, shipments: [], my_address: '', their_address: '', dispute: null, test_payments: true, id: 1, status: 'pending', listing_id: 9, my_turn: true, i_done: false, they_done: false, i_rated: false, other: person(2, 'Nico'), messages: [],
   proposals: [{ id: 1, author_id: 2, cash: 0, cash_from: null, message: '¿Te tinca este cambio?', created_at: now, items: [listing(9, 1, 'switch', 'The Legend of Zelda: Tears of the Kingdom', null), items[0]] }] }
 function answer(path: string): unknown {
-  if (path === '/api/me') return { user: { ...person(1, 'Tú'), email: '', phone: '' }, unread: 1, alerts: 1, latest: null }
+  if (path === '/api/me') return { user: { ...person(1, 'Tú'), email: '', phone: '', admin: 0, state: 'activo' }, unread: 1, alerts: 1, latest: null }
   if (path.startsWith('/api/notifications')) return []
+  if (path === '/api/look') return { fondos: {}, level: null, title1: '', title2: '' }
   if (path === '/api/platforms') return platforms
   if (path.startsWith('/api/listings?')) return path.includes('featured=') ? [] : items
   if (path === '/api/rates') return DEFAULT_RATES

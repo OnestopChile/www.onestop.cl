@@ -1,12 +1,12 @@
 :root {
   --bg: #090a12; --card: #12141f; --soft: #1a1d2c; --ink: #f1f3ff; --mute: #9ea4c2; --line: #262a40; --tag: #2ee6e0; --on-tag: #04121a;
-  --btn: #f1f3ff; --on-btn: #0b0c14; --bad: #ff8a80; --good: #6ff0b0; --nav: 62px; --fondo-op: .13;
+  --btn: #f1f3ff; --on-btn: #0b0c14; --bad: #ff8a80; --good: #6ff0b0; --nav: 62px; --fondo-op: var(--fondo-nivel, .13);
   --sat: var(--safe-area-inset-top, env(safe-area-inset-top, 0px)); --sab: var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px));
   color-scheme: dark;
 }
 /* Apariencia clara (opcional). */
 :root[data-look=light] { --bg: #f6f7fc; --card: #fff; --soft: #e9ebf5; --ink: #11131d; --mute: #5a6078; --line: #dcdfec; --tag: #6d3df5; --on-tag: #fff;
-  --btn: #11131d; --on-btn: #fff; --bad: #b3261e; --good: #0a6b42; --fondo-op: .07; color-scheme: light }
+  --btn: #11131d; --on-btn: #fff; --bad: #b3261e; --good: #0a6b42; --fondo-op: calc(var(--fondo-nivel, .13) / 2); color-scheme: light }
 * { box-sizing: border-box }
 .locked { overflow: hidden }
 body { margin: 0; background: var(--bg); color: var(--ink); font: 400 16px/1.5 'Archivo Variable', system-ui, sans-serif; -webkit-text-size-adjust: 100%; -webkit-tap-highlight-color: transparent }
@@ -149,6 +149,17 @@ dl.fee { width: 100%; display: grid; grid-template-columns: 1fr auto; gap: 4px 1
 /* Panel de administración */
 .admin > * + * { margin-top: 22px } .admin h2 { margin-bottom: 10px }
 .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; margin: 0 } .stats div { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 10px 12px } .stats dt { color: var(--mute); font-size: .8rem } .stats dd { margin: 0; font-size: 1.3rem; font-weight: 800; font-variant-numeric: tabular-nums }
-.levels { display: grid; grid-template-columns: 1fr 76px 76px; gap: 8px; align-items: center } .levels span { font-size: .8rem; color: var(--mute) } .levels input { min-width: 0; width: 100% }
+.levels { display: grid; grid-template-columns: minmax(0, 1fr) 62px 62px auto; gap: 8px; align-items: center } .levels span { font-size: .8rem; color: var(--mute) } .levels input { min-width: 0; width: 100% } .small-btn { min-height: 36px; padding: 4px 8px; font-size: .78rem }
 .deals { display: grid; gap: 10px } .deals li { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 12px; display: grid; gap: 6px; overflow-x: auto } .deals li > p:first-child { display: flex; justify-content: space-between; gap: 10px } .deals table { width: 100%; border-collapse: collapse; font-size: .8rem; font-variant-numeric: tabular-nums } .deals th, .deals td { text-align: right; padding: 3px 4px } .deals th { color: var(--mute); font-weight: 500 } .deals :is(th, td):first-child { text-align: left; padding-left: 0 }
 .deals li.warnbox { border-color: var(--bad) }
+
+/* Soporte y secciones del panel */
+.help > * + * { margin-top: 18px } .help h2 { margin-bottom: 8px }
+.thread { display: grid; gap: 10px } .thread li { justify-self: start; max-width: 88%; background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 10px 12px; overflow-wrap: anywhere } .thread li.own { justify-self: end; border-color: var(--tag) } .thread b { font-size: .8rem } .thread small { font-size: .75rem }
+.admin .tabs { overflow-x: auto; scrollbar-width: thin } .admin .tabs button { white-space: nowrap; flex: none }
+.count { display: inline-block; min-width: 18px; margin-left: 5px; padding: 0 5px; border-radius: 9px; background: var(--bad); color: var(--bg); font-style: normal; font-size: .72rem; font-weight: 800 }
+.state { font-size: .78rem; font-weight: 700; color: var(--good) } .state.baja { color: var(--bad) } .state.pendiente { color: #ffc13b }
+.looks { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 10px } .looks li { display: flex; gap: 12px; background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 10px; min-width: 0 } .looks li > div:last-child { flex: 1; min-width: 0; display: grid; gap: 6px; align-content: start; justify-items: start }
+.thumb { width: 92px; flex: none; display: grid; place-items: center; background: var(--soft); border-radius: 10px; overflow: hidden } .thumb img { width: 100%; height: 100%; object-fit: cover }
+input[type=range] { width: 100%; accent-color: var(--tag) }
+.top .panel { order: 2; font-weight: 700; font-size: .85rem; text-decoration: none; color: var(--tag); padding: 6px 4px }

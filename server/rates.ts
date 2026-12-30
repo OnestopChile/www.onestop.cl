@@ -20,8 +20,11 @@ export function setRates(db: Db, b: Record<string, unknown>) {
     if (!Number.isInteger(turns)) throw bad('Las apariciones son un número entero')
     return { id: old.levels.some(o => o.id === l.id) ? String(l.id) : `nivel${Date.now()}${i}`, name, extra: percent(l.extra, 40, `Extra de ${name}`), turns }
   })
-  // Un nivel con publicaciones no puede desaparecer.
-  if (old.levels.some(o => !levels.some(l => l.id === o.id)) || new Set(levels.map(l => l.id)).size !== levels.length) throw bad('Los niveles existentes no se pueden quitar')
+  // El primer nivel es el de partida y no se quita; las publicaciones de un nivel eliminado vuelven a él.
+  if (levels[0].id !== old.levels[0].id) throw bad(`El nivel ${old.levels[0].name} es el de partida y no se puede quitar`)
+  if (new Set(levels.map(l => l.id)).size !== levels.length) throw bad('Hay niveles repetidos')
+  if (new Set(levels.map(l => l.name.toLowerCase())).size !== levels.length) throw bad('Dos niveles no pueden llamarse igual')
+  for (const o of old.levels) if (!levels.some(l => l.id === o.id)) db.run('UPDATE listings SET plan = ? WHERE plan = ?', levels[0].id, o.id)
   const rates: Rates = { sale: percent(b.sale, 50, 'Comisión de venta'), swap: percent(b.swap, 25, 'Comisión de intercambio'), levels }
   db.run(`INSERT OR REPLACE INTO meta (key, value) VALUES ('rates', ?)`, JSON.stringify(rates))
 }

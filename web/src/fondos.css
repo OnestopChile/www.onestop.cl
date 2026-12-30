@@ -1,13 +1,3 @@
-/* Imágenes de fondo, muy tenues, una distinta por sección. */
-body::before { content: ''; position: fixed; inset: 0; z-index: -1; pointer-events: none; background: var(--fondo) center / cover no-repeat; opacity: var(--fondo-op) }
-:root { --fondo: url(./fondos/f02.webp) }
-:root[data-fondo=catalogo] { --fondo: url(./fondos/f06.webp) }
-:root[data-fondo=tratos] { --fondo: url(./fondos/f05.webp) }
-:root[data-fondo=publicar] { --fondo: url(./fondos/f04.webp) }
-:root[data-fondo=perfil] { --fondo: url(./fondos/f03.webp) }
-:root[data-fondo=avisos] { --fondo: url(./fondos/f02.webp) }
-:root[data-fondo=p] { --fondo: url(./fondos/f05.webp) }
-:root[data-fondo=u] { --fondo: url(./fondos/f03.webp) }
-:root[data-fondo=entrar] { --fondo: url(./fondos/f01.webp) }
-.hero { background-image: linear-gradient(90deg, #07080ff2 8%, #07080f99 55%, #07080f1a), url(./fondos/f01.webp) }
-.welcome::before { content: ''; position: fixed; inset: 0 0 auto; height: 38vh; z-index: -1; background: url(./fondos/f05.webp) center / cover; opacity: .55; mask-image: linear-gradient(#000 40%, transparent) }
+/* Imágenes de fondo, muy tenues. Cuál va en cada pantalla lo decide look.ts. */
+body::before { content: ''; position: fixed; inset: 0; z-index: -1; pointer-events: none; background: var(--fondo, none) center / cover no-repeat; opacity: var(--fondo-op) }
+.welcome::before { content: ''; position: fixed; inset: 0 0 auto; height: 38vh; z-index: -1; background: var(--fondo-registro, none) center / cover; opacity: .55; mask-image: linear-gradient(#000 40%, transparent) }

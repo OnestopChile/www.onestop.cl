@@ -46,7 +46,7 @@ export const shape = (r: any) => ({
 export type Filters = { q?: string; platform?: string; family?: string; featured?: boolean; kind?: string; region?: string; accepts?: string; match?: boolean; user?: number; before?: number; limit?: number }
 
 export function findListings(db: Db, me: number | null, f: Filters) {
-  const where = [f.user && f.user === me ? `l.status IN ('active','paused','reserved')` : `l.status = 'active'`]
+  const where = [f.user && f.user === me ? `l.status IN ('active','paused','reserved')` : `l.status = 'active' AND u.state = 'activo'`]
   const args: (string | number)[] = []
   const eq = (sql: string, v: string | number) => { where.push(sql); args.push(v) }
   if (f.user) eq('l.user_id = ?', f.user)
@@ -66,7 +66,8 @@ export function findListings(db: Db, me: number | null, f: Filters) {
 }
 export function getListing(db: Db, me: number | null, id: number) {
   const r = db.get(`SELECT ${COLS} ${matches(me ?? 0)} ${FROM} WHERE l.id = ?`, id)
-  if (!r || r.status === 'removed') throw new ApiError(404, 'Esta publicación ya no existe')
+  const hidden = r && r.user_id !== me && db.get('SELECT state FROM users WHERE id = ?', r.user_id)!.state === 'baja'
+  if (!r || r.status === 'removed' || hidden) throw new ApiError(404, 'Esta publicación ya no existe')
   return shape(r)
 }
 

@@ -1,11 +1,12 @@
 import '@fontsource-variable/archivo/wdth.css'
 import './style.css'
 import './fondos.css'
+import { EMPTY_LOOK, applyLook } from './look.ts'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { BrowserRouter, MemoryRouter, Link, NavLink, Navigate, Outlet, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import { App as NativeApp } from '@capacitor/app'
-import { IS_APP, IS_DEMO, IS_EMBED, SessionCtx, TourCtx, api, setToken, useRemoteChange, useSession, type Me, type Platform } from './lib.ts'
+import { IS_APP, IS_DEMO, IS_EMBED, SessionCtx, TourCtx, api, setToken, useRemoteChange, useSession, type Look, type Me, type Platform } from './lib.ts'
 import { Guide, enterTour, firstRun, leaveTour } from './Tour.tsx'
 import { Empty, Icon, Loading, Sheet } from './ui.tsx'
 import { Catalog } from './pages/Catalog.tsx'
@@ -14,28 +15,31 @@ import { ListingPage } from './pages/Listing.tsx'
 import { Account, Login } from './pages/Login.tsx'
 import { AlertsPage } from './pages/Alerts.tsx'
 import { AdminPage } from './pages/Admin.tsx'
+import { HelpPage, TicketPage } from './pages/Help.tsx'
 import { deviceNotice } from './notices.ts'
 import { MyProfile, UserPage } from './pages/Profile.tsx'
 import { Publish } from './pages/Publish.tsx'
 import { CounterPage, OfferPage, TradePage, TradesPage } from './pages/Trades.tsx'
 
-type Latest = { id: number; trade_id: number | null; title: string; body: string }
+type Latest = { id: number; trade_id: number | null; ticket_id?: number | null; title: string; body: string }
 const UNKNOWN: Platform = { id: '', name: 'Consola', short: '?', maker: '', year: 0, type: '', color: '#444', models: [], alias: '', games: 0 }
 
+// En el ambiente de prueba, el marco ancho abre directamente el panel.
+const Memory = (p: { children: React.ReactNode }) => <MemoryRouter initialEntries={[window.name === 'g4a-3' ? '/admin' : '/']} {...p} />
 /** Muestra el tutorial la primera vez y después la app. */
 function Root() {
-  const [tour, setTour] = useState(() => { const t = firstRun(); if (t) enterTour(); return t })
+  const [tour, setTour] = useState(() => { const t = window.name !== 'g4a-3' && firstRun(); if (t) enterTour(); return t })
   return <TourCtx value={() => { enterTour(); setTour(true) }}><App key={String(tour)} onTourEnd={tour ? () => { leaveTour(); setTour(false) } : undefined} /></TourCtx>
 }
 function App({ onTourEnd }: { onTourEnd?: () => void }) {
-  const Router = IS_EMBED || onTourEnd ? MemoryRouter : BrowserRouter
-  const [s, set] = useState<{ me: Me | null; unread: number; alerts: number; latest: Latest | null } | null>(null)
+  const Router = IS_EMBED || onTourEnd ? Memory : BrowserRouter
+  const [s, set] = useState<{ look: Look; me: Me | null; unread: number; alerts: number; latest: Latest | null } | null>(null)
   const seen = useRef<{ user: number; id: number } | null>(null), [toast, setToast] = useState<Latest | null>(null)
   const [platforms, setPlatforms] = useState<Platform[] | null>(null)
   const [failed, setFailed] = useState(false)
   const refresh = useCallback(async () => {
-    const r = await api('/me'), latest: Latest | null = r.latest ?? null, user = r.user?.id ?? 0
-    set({ me: r.user, unread: r.unread ?? 0, alerts: r.alerts ?? 0, latest })
+    const [r, look] = await Promise.all([api('/me'), api<Look>('/look').catch(() => EMPTY_LOOK)]), latest: Latest | null = r.latest ?? null, user = r.user?.id ?? 0
+    set({ look, me: r.user, unread: r.unread ?? 0, alerts: r.alerts ?? 0, latest })
     // Solo se anuncia lo que llega mientras la app está abierta.
     const prev = seen.current
     if (prev && prev.user === user && latest && latest.id > prev.id) { setToast(latest); deviceNotice(latest.id, latest.title, latest.body) }
@@ -56,11 +60,12 @@ function App({ onTourEnd }: { onTourEnd?: () => void }) {
   // En la app instalada lo primero, después del tutorial, es crear la cuenta.
   const gate = IS_APP && !s.me && !onTourEnd
   return <SessionCtx value={{ ...s, refresh, platforms, platform: id => byId.get(id) ?? UNKNOWN }}>
-    <Router>{gate ? <Welcome /> : <><Screens />{toast && <Link className="toast" to={toast.trade_id ? `/tratos/${toast.trade_id}` : '/avisos'} onClick={() => setToast(null)} role="status"><Icon n="bell" s={20} /><span><b>{toast.title}</b>{toast.body && <small>{toast.body}</small>}</span></Link>}</>}{onTourEnd && <Guide onEnd={onTourEnd} />}</Router>
+    <Router>{gate ? <Welcome /> : <><Screens />{toast && <Link className="toast" to={toast.ticket_id ? `/ayuda/${toast.ticket_id}` : toast.trade_id ? `/tratos/${toast.trade_id}` : '/avisos'} onClick={() => setToast(null)} role="status"><Icon n="bell" s={20} /><span><b>{toast.title}</b>{toast.body && <small>{toast.body}</small>}</span></Link>}</>}{onTourEnd && <Guide onEnd={onTourEnd} />}</Router>
   </SessionCtx>
 }
 function Welcome() {
-  const { refresh } = useSession()
+  const { refresh, look } = useSession()
+  useEffect(() => applyLook(look, '/entrar'), [look])
   return <main className="welcome">
     <p className="brand"><Icon n="swap" s={22} />Gms4All</p>
     <Account start="register" />
@@ -87,6 +92,8 @@ function Screens() {
         <Route path="tratos/:id/contraoferta" element={<CounterPage />} />
         <Route path="perfil" element={<MyProfile />} />
         <Route path="admin" element={<AdminPage />} />
+        <Route path="ayuda" element={<HelpPage />} />
+        <Route path="ayuda/:id" element={<TicketPage />} />
       </Route>
       <Route path="*" element={<Empty title="Esta página no existe"><Link className="btn" to="/">Ir a explorar</Link></Empty>} />
     </Route></Routes>
@@ -98,13 +105,14 @@ function Private() {
   return me ? <Outlet /> : <Navigate to={`/entrar?volver=${encodeURIComponent(loc.pathname + loc.search)}`} replace />
 }
 function Shell() {
-  const { unread, alerts, me, refresh } = useSession(), nav = useNavigate(), { pathname } = useLocation()
+  const { unread, alerts, me, refresh, look } = useSession(), nav = useNavigate(), { pathname } = useLocation()
   useEffect(() => { window.scrollTo(0, 0) }, [pathname])
-  useEffect(() => { document.documentElement.dataset.fondo = pathname === '/' ? 'inicio' : pathname.split('/')[1] }, [pathname])
+  useEffect(() => applyLook(look, pathname), [look, pathname])
   return <>
     <header className="top"><Link to="/" className="brand"><Icon n="swap" s={22} />Gms4All</Link>
       {IS_DEMO && <select className="who" aria-label="Demo: cambiar de persona" value={me?.id ?? ''} onChange={async e => { const who = e.target.value; setToken(who); await refresh(); nav(who === '4' ? '/admin' : '/tratos') }}>
         {!me && <option value="">Sin sesión</option>}{me && me.id > 4 && <option value={me.id}>{me.name}</option>}<option value="1">Cata</option><option value="2">Nico</option><option value="3">Javi</option><option value="4">Admin</option></select>}
+      {!!me?.admin && <Link to="/admin" className="panel">Panel</Link>}
       {me && <Link to="/avisos" className="icon alerts" aria-label={alerts ? `${alerts} avisos nuevos` : 'Avisos'}><Icon n="bell" />{alerts > 0 && <i className="badge">{alerts > 9 ? '9+' : alerts}</i>}</Link>}
       <nav aria-label="Principal">
         <NavLink to="/" end><Icon n="search" /><span>Explorar</span></NavLink>
@@ -113,7 +121,7 @@ function Shell() {
         <NavLink to="/tratos"><Icon n="swap" /><span>Tratos</span>{unread > 0 && <i className="badge" aria-label={`${unread} con novedades`}>{unread}</i>}</NavLink>
         <NavLink to="/perfil"><Icon n="user" /><span>Perfil</span></NavLink>
       </nav></header>
-    <main><Outlet /></main>
+    <main>{me && me.state !== 'activo' && !me.admin && <p className="note warnbox">{me.state === 'pendiente' ? 'Tu cuenta está en revisión: podrás publicar y ofertar cuando la aprobemos.' : 'Tu cuenta está dada de baja.'} <Link to="/ayuda">Escribir a soporte</Link></p>}<Outlet /></main>
   </>
 }
 async function start() {
