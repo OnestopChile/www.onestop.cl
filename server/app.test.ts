@@ -392,7 +392,7 @@ test('administración: aprobar, dar de baja, retirar publicaciones, avisar y cam
   assert.equal((await ana('PUT', '/api/admin/settings', { approve: true })).status, 403)
   await jefa('PUT', '/api/admin/settings', { approve: true })
   const nuevo = client()
-  await signup(nuevo, { email: 'z@x.cl', password: 'secreta123', name: 'Zoe', phone: '912345678' })
+  await signup(nuevo, { email: 'z@x.cl', password: 'secreta123', name: 'Zoe', phone: '944444444' })
   const me = (await nuevo('GET', '/api/me')).data.user
   assert.equal(me.state, 'pendiente')
   const item = { kind: 'game', platform: 'ps4', game_id: 'ps4:gtav', condition: 'bueno', completeness: 'completo', accepts_trade: true, accepts_money: true, price: 9000 }
@@ -569,4 +569,19 @@ test('cambio de teléfono: contraseña, código al número nuevo e historial', a
   const list = (await jefa('GET', '/api/admin/users?q=ana')).data
   assert.equal(list[0].phone_changes[0].old_phone, '+56912345678')
   assert.deepEqual(db.all('SELECT channel FROM outbox').map(m => m.channel), ['email'])
+})
+
+test('un teléfono por cuenta, también al cambiarlo', async () => {
+  const { db, client, users: [ana, beto] } = await setup('ana', 'beto')
+  const data = { email: 'o@x.cl', password: 'secreta123', name: 'Otra', phone: '912345678' }
+  assert.equal((await client()('POST', '/api/register', data)).status, 409)
+  // Dos registros a la vez con el mismo número: solo entra el primero
+  const a = client(), b = client()
+  const one = (await a('POST', '/api/register', { ...data, phone: '955555555' })).data
+  const two = (await b('POST', '/api/register', { ...data, email: 'p@x.cl', phone: '955555555' })).data
+  assert.equal((await a('POST', '/api/register/verify', { ticket: one.ticket, code: one.test_code })).status, 200)
+  assert.equal((await b('POST', '/api/register/verify', { ticket: two.ticket, code: two.test_code })).status, 409)
+  assert.equal((await beto('POST', '/api/me/phone', { phone: '912345678', password: 'secreta123' })).status, 409)
+  db.run(`UPDATE users SET state = 'baja' WHERE email = 'ana@x.cl'`)
+  assert.equal((await ana('POST', '/api/me/phone', { phone: '966666666', password: 'secreta123' })).status, 403)
 })

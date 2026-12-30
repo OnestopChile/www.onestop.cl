@@ -123,6 +123,8 @@ export function createApp(db: Db, opt: Options) {
   }
 
   // ----- Cuenta -----
+  /** Un teléfono, una cuenta: también las dadas de baja conservan el suyo. */
+  const freePhone = (phone: string) => { if (db.get('SELECT 1 FROM users WHERE phone = ?', phone)) throw new ApiError(409, 'Ya existe una cuenta con ese teléfono') }
   app.get('/api/me', c => {
     const me = c.get('me')
     if (!me) return c.json({ user: null })
@@ -139,11 +141,13 @@ export function createApp(db: Db, opt: Options) {
     if (!signupLimit(ip(c))) throw new ApiError(429, 'Demasiadas cuentas nuevas desde tu conexión. Intenta más tarde.')
     const hash = await hashPassword(b.password)
     if (db.get('SELECT 1 FROM users WHERE email = ?', email)) throw new ApiError(409, 'Ya existe una cuenta con ese correo')
+    freePhone(phone)
     return c.json(await sendCode(phone, { email, password: hash, name, phone, region, comuna }))
   })
   app.post('/api/register/verify', async c => {
     const u = await takeCode(await body(c), data => !data.user)
     if (db.get('SELECT 1 FROM users WHERE email = ?', u.email)) throw new ApiError(409, 'Ya existe una cuenta con ese correo')
+    freePhone(u.phone)
     const state = admins.getSettings(db).approve ? 'pendiente' : 'activo'
     return start(c, db.insert('INSERT INTO users (email, password, name, phone, region, comuna, created_at, state) VALUES (?,?,?,?,?,?,?,?)', u.email, u.password, u.name, u.phone, u.region, u.comuna, Date.now(), state))
   })
@@ -165,17 +169,21 @@ export function createApp(db: Db, opt: Options) {
   })
   // Cambiar el teléfono pide la contraseña y un código en el número nuevo; queda registrado y se avisa.
   app.post('/api/me/phone', async c => {
-    const me = auth(c), b = await body(c), u = db.get('SELECT email, password, phone FROM users WHERE id = ?', me)!
+    const me = auth(c), b = await body(c), u = db.get('SELECT email, password, phone, state FROM users WHERE id = ?', me)!
+    // Si no, quien está de baja liberaría su número para abrir otra cuenta.
+    if (u.state === 'baja') throw new ApiError(403, 'Tu cuenta está dada de baja. Escríbenos desde Ayuda.')
     canSendCodes()
     const phone = phoneOf(b)
     if (phone === u.phone) throw bad('Ese ya es tu número')
     if (!loginLimit(`${ip(c)} ${u.email}`)) throw new ApiError(429, 'Demasiados intentos. Espera 15 minutos.')
     if (!await checkPassword(String(b.password ?? '').slice(0, 200), u.password)) throw bad('La contraseña no es correcta')
+    freePhone(phone)
     return c.json(await sendCode(phone, { user: me, phone }))
   })
   app.post('/api/me/phone/verify', async c => {
     const me = auth(c), { phone } = await takeCode(await body(c), data => data.user === me)
     const u = db.get('SELECT name, phone FROM users WHERE id = ?', me)!
+    freePhone(phone)
     db.tx(() => {
       db.run('UPDATE users SET phone = ? WHERE id = ?', phone, me)
       db.run('INSERT INTO phone_changes (user_id, old_phone, new_phone, created_at) VALUES (?,?,?,?)', me, u.phone, phone, Date.now())
@@ -183,7 +191,6 @@ export function createApp(db: Db, opt: Options) {
       queueMessages(db, me, { name: u.name, subject: 'Cambió el teléfono de tu cuenta (Gms4All)', link: '/ayuda', body: `El teléfono de tu cuenta ahora termina en ${phone.slice(-4)}. Si no fuiste tú, escríbenos desde Ayuda.` }, 'email')
       for (const a of db.all('SELECT id FROM users WHERE admin = 1')) notify(db, a.id, null, `${u.name} cambió su teléfono`, `De ${u.phone} a ${phone}`)
     })
-    opt.sms?.(u.phone, 'Gms4All: cambiaron el teléfono de tu cuenta. Si no fuiste tú, escríbenos desde Ayuda.').catch(e => console.error(e))
     return c.json({ ok: true })
   })
   app.post('/api/wishes', async c => {
