@@ -12,6 +12,17 @@ export function WishlistPage() {
   const { me: maybe, platforms, platform, refresh } = useSession(), me = maybe!
   const [tab, setTab] = useState<Tab>('game'), [pid, setPid] = useState(''), [detail, setDetail] = useState(''), [rareKind, setRareKind] = useState<Kind>('game')
   const [error, setError] = useState(''), [added, setAdded] = useState('')
+  // La marca aparece al tocar, sin esperar la respuesta.
+  const [marks, setMarks] = useState<Record<string, boolean>>({})
+  const wished = (id: string) => me.wishes.find(w => w.game_id === id)
+  const toggle = async (id: string, title: string) => {
+    if (id in marks) return
+    const w = wished(id)
+    setMarks(m => ({ ...m, [id]: !w }))
+    if (w) await remove(w)
+    else await add({ kind: 'game', platform: pid, game_id: id }, title)
+    setMarks(({ [id]: _, ...m }) => m)
+  }
   const others = useApi<Seek[]>(tab === 'rare' ? '/wishes/rare' : null)
   const p = pid ? platform(pid) : null
   const list = me.wishes.filter(w => tab === 'rare' ? w.rare : !w.rare && w.kind === tab)
@@ -19,7 +30,7 @@ export function WishlistPage() {
     setError(''); setAdded('')
     try { await api('/wishes', 'POST', body); setAdded(`Agregado: ${name}`); setDetail(''); await refresh() } catch (e) { setError((e as Error).message) }
   }
-  const remove = async (w: Wish) => { await api(`/wishes/${w.id}`, 'DELETE').catch(e => setError(e.message)); refresh() }
+  const remove = async (w: Wish) => { setAdded(''); await api(`/wishes/${w.id}`, 'DELETE').catch(e => setError(e.message)); await refresh() }
   const go = (t: Tab) => { setTab(t); setDetail(''); setError(''); setAdded('') }
   const submit = (e: FormEvent) => {
     e.preventDefault()
@@ -40,9 +51,9 @@ export function WishlistPage() {
       {p && tab === 'rare' && <><label>¿Qué buscas exactamente?<input value={detail} maxLength={80} onChange={e => setDetail(e.target.value)} placeholder="Nombre, como se publicaría" />
         <small>Te avisamos cuando una publicación lleve ese nombre.</small></label><button className="btn" disabled={detail.trim().length < 3}>Agregar búsqueda</button></>}
       <Err>{error}</Err>
-      {added && <p className="note" role="status">{added}</p>}
+      {added && <p className={tab === 'game' ? 'sr' : 'note'} role="status">{added}</p>}
     </form>
-    {p && tab === 'game' && <GameList platform={p} onPick={g => add({ kind: 'game', platform: p.id, game_id: g.id }, g.title)} custom={title => add({ kind: 'game', platform: p.id, detail: title }, title)} />}
+    {p && tab === 'game' && <GameList platform={p} picked={g => marks[g.id] ?? !!wished(g.id)} onPick={g => toggle(g.id, g.title)} custom={title => add({ kind: 'game', platform: p.id, detail: title }, title)} />}
     {tab === 'rare' && !!others.data?.length && <section><h2>Otras personas buscan</h2><ul className="deals">{others.data.map(w => <li key={w.id}>
       <p><b>{wishName(w)}</b><span className="muted">{platform(w.platform).short}</span></p>
       <p className="small">La busca <Link to={`/u/${w.user_id}`}>{w.user_name}</Link> · <Link to={`/publicar?consola=${w.platform}&tipo=${w.kind}${w.game_id ? `&juego=${w.game_id}` : ''}${w.title || w.kind === 'game' ? `&titulo=${encodeURIComponent(w.title ?? w.detail)}` : ''}`}>La tengo, publicar</Link></p></li>)}</ul></section>}

@@ -1,3 +1,4 @@
+import { searchable } from './text.ts'
 import { importCovers } from './covers.ts'
 import { attach } from './store.ts'
 import { DatabaseSync } from 'node:sqlite'
@@ -758,7 +759,8 @@ test('respaldo: solo promete la revisión si está activada y marca el teléfono
 test('carátulas: se descargan las que faltan, se ven en la publicación y la administración manda', async () => {
   const { db, users: [ana, jefa] } = await setup('ana', 'jefa')
   db.run(`UPDATE users SET admin = 1 WHERE email = 'jefa@x.cl'`)
-  const g = db.get(`SELECT id, title, platform FROM games WHERE platform = 'ps5' ORDER BY pop DESC LIMIT 1`)!
+  const g = { id: 'caratula-prueba', title: 'Juego de Carátula' }
+  db.run(`INSERT INTO games (id, platform, title, norm, year, pop) VALUES (?, 'ps5', ?, ?, 2026, 1)`, g.id, g.title, searchable(g.title))
   const saved: string[] = []
   const photos = { save: async (n: string) => { saved.push(n) }, read: async () => null, has: (n: string) => saved.includes(n) }
   const fake = (async (url: string, init?: { body?: unknown }) => {

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { api, fold, useDebounced, useSession, type Game, type Platform } from './lib.ts'
-import { Cover, Err } from './ui.tsx'
+import { Cover, Err, Icon } from './ui.tsx'
 
 export function PlatformList({ onPick }: { onPick: (p: Platform) => void }) {
   const { platforms } = useSession()
@@ -40,14 +40,15 @@ export function useGames(platform: string, q: string) {
   return { ...s, loading: s.key !== key, query, loadMore: more }
 }
 
-export function GameList({ platform, onPick, end, custom }: { platform: Platform; onPick: (g: Game) => void; end?: (g: Game) => React.ReactNode; custom?: (title: string) => void }) {
+export function GameList({ platform, onPick, end, custom, picked }: { platform: Platform; picked?: (g: Game) => boolean; onPick: (g: Game) => void; end?: (g: Game) => React.ReactNode; custom?: (title: string) => void }) {
   const [q, setQ] = useState('')
   const r = useGames(platform.id, q)
   return <div className="picker">
     <input type="search" placeholder={`Buscar juego de ${platform.short}`} aria-label={`Buscar juego de ${platform.name}`} value={q} onChange={e => setQ(e.target.value)} />
     <Err>{r.error}</Err>
-    <ul className="items" aria-busy={r.loading}>{r.games.map(g => <li key={g.id}><button type="button" className="item" onClick={() => onPick(g)}><Cover l={{ ...g, kind: 'game' }} />
-      <span className="name"><b>{g.title}</b><small>{platform.short}{g.year && ` · ${g.year}`}</small></span></button>{end?.(g)}</li>)}</ul>
+    <ul className="items" aria-busy={r.loading}>{r.games.map(g => <li key={g.id}><button type="button" className={`item ${picked?.(g) ? 'picked' : ''}`} aria-pressed={picked ? picked(g) : undefined} onClick={() => onPick(g)}><Cover l={{ ...g, kind: 'game' }} />
+      <span className="name"><b>{g.title}</b><small>{platform.short}{g.year && ` · ${g.year}`}</small></span>
+      {picked && <span className="pick" aria-hidden="true">{picked(g) && <Icon n="check" s={18} />}</span>}</button>{end?.(g)}</li>)}</ul>
     {!r.loading && !r.games.length && !r.error && <p className="muted">{r.query ? `No hay “${r.query}” en ${platform.name}.` : 'Todavía no tenemos la lista de juegos de esta consola.'}</p>}
     {r.more && <button type="button" className="btn ghost" onClick={r.loadMore}>Ver más</button>}
     {custom && r.query.length > 1 && !r.loading && <button type="button" className="link" onClick={() => custom(r.query)}>¿No aparece? Usar “{r.query}” igual</button>}

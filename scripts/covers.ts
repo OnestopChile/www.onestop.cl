@@ -5,7 +5,7 @@ import { importCovers } from '../server/covers.ts'
 import { diskPhotos } from '../server/photos.ts'
 
 const { IGDB_CLIENT_ID: clientId, IGDB_CLIENT_SECRET: clientSecret, DATA_DIR: dir = 'var' } = process.env
-if (!clientId || !clientSecret) { console.error('Faltan IGDB_CLIENT_ID e IGDB_CLIENT_SECRET (se crean gratis en dev.twitch.tv)'); process.exit(1) }
+if (!clientId) { console.error('Falta IGDB_CLIENT_ID (y IGDB_CLIENT_SECRET, salvo que el entorno ya agregue la credencial). Se crean gratis en dev.twitch.tv'); process.exit(1) }
 const r = await importCovers(openDb(`${dir}/gms4all.db`, 'data/catalog.tsv.gz'), diskPhotos(`${dir}/fotos`), { clientId, clientSecret })
 console.log(`Carátulas nuevas: ${r.saved}. Sin coincidencia en el catálogo: ${r.unmatched.length}`)
 for (const name of r.unmatched) console.log('  ' + name)

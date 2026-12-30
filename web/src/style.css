@@ -313,3 +313,11 @@ main > .wall + .ads, main > .items + .ads { margin-top: 24px }
 .banner .hero { min-height: clamp(140px, 36vw, 250px); padding: 14px 16px } .banner b { font-size: clamp(1.15rem, 5vw, 1.9rem) } .dots button { height: 16px }
 .families button { min-height: 36px } .shelfhead { margin-top: 14px !important } .shelfhead .icon { height: 36px }
 main:has(.banner) > * + * { margin-top: 10px }
+
+/* ── Marca de elegido ── */
+.pick { flex: none; display: grid; place-items: center; width: 30px; height: 30px; margin-left: auto; border-radius: 50%; border: 2px solid var(--line); transition: background-color .15s }
+.item.picked .pick { border-color: transparent; color: #052a19; background: var(--shine), var(--good); box-shadow: var(--rim), 0 0 14px color-mix(in srgb, var(--good) 50%, transparent); animation: tick .35s var(--spring) }
+:root[data-look=light] .item.picked .pick { color: #fff }
+.picker .items li:has(.item.picked) { border-color: color-mix(in srgb, var(--good) 60%, transparent) }
+@keyframes tick { from { transform: scale(.4) } }
+@media (prefers-reduced-motion: reduce) { .item.picked .pick { animation: none } }
