@@ -8,6 +8,7 @@ import { autoRelease, pay, resolveDispute } from './checkout.ts'
 import { openDb } from './db.ts'
 import { seedDemo } from './demo-data.ts'
 import { diskPhotos } from './photos.ts'
+import { addBusinessDays } from './kinds.ts'
 import { listTrades } from './trades.ts'
 
 const dir = mkdtempSync(join(tmpdir(), 'gms4all-'))
@@ -89,8 +90,9 @@ test('negociación completa: oferta, piden más, aceptan, entregan y califican',
   assert.equal((await ana('POST', `/api/trades/${t}/rating`, { stars: 5 })).status, 409)
   // Sin pago retenido no se entrega ni se confirma
   assert.equal((await ana('POST', `/api/trades/${t}/ship`, { method: 'persona' })).status, 409)
-  // Beto pone 10.000 y paga además 2,5% del juego que recibe; Ana recibe el dinero y su comisión se descuenta
-  assert.equal((await beto('POST', `/api/trades/${t}/pay`)).data.money.pay, 10500)
+  // Beto pone 10.000 y paga además 2,5% del juego que recibe y la garantía; Ana recibe el dinero y su comisión se descuenta
+  assert.equal((await beto('POST', `/api/trades/${t}/pay`)).data.money.pay, 15500)
+  assert.equal((await ana('POST', `/api/trades/${t}/pay`)).data.money.pay, 5000)
   assert.equal((await ana('POST', `/api/trades/${t}/complete`)).status, 409)
   // Por courier hace falta la dirección del otro
   assert.equal((await ana('POST', `/api/trades/${t}/ship`, { method: 'chilexpress', tracking: '123456789' })).status, 409)
@@ -296,8 +298,8 @@ test('intercambio sin dinero: cada parte paga 2,5% de lo que recibe antes de ent
   const t = (await beto('POST', '/api/trades', { listing_id: a, items: [a, b] })).data.id
   const seen = (await ana('GET', `/api/trades/${t}`)).data
   await ana('POST', `/api/trades/${t}/accept`, { proposal_id: seen.proposals[0].id })
-  assert.equal((await ana('GET', `/api/trades/${t}`)).data.money.pay, 500)
-  assert.equal((await beto('GET', `/api/trades/${t}`)).data.money.pay, 1000)
+  assert.equal((await ana('GET', `/api/trades/${t}`)).data.money.pay, 5500)
+  assert.equal((await beto('GET', `/api/trades/${t}`)).data.money.pay, 6000)
   assert.equal((await ana('POST', `/api/trades/${t}/pay`)).status, 200)
   assert.equal((await ana('POST', `/api/trades/${t}/ship`, { method: 'persona' })).status, 409)
   await beto('POST', `/api/trades/${t}/pay`)
@@ -307,7 +309,7 @@ test('intercambio sin dinero: cada parte paga 2,5% de lo que recibe antes de ent
   assert.equal((await ana('POST', `/api/trades/${t}/ship`, { method: 'persona' })).status, 200)
 })
 
-test('a los 7 días sin problemas informados el trato se cierra solo', async t => {
+test('a los 3 días hábiles de recibido y sin problemas el trato se cierra solo', async t => {
   t.mock.timers.enable({ apis: ['Date'], now: 1e12 })
   const { db, users: [ana, beto] } = await setup('ana', 'beto')
   const deal = async (method: string) => {
@@ -322,18 +324,22 @@ test('a los 7 días sin problemas informados el trato se cierra solo', async t =
   const sent = await deal('starken'), meet = await deal('persona'), broken = await deal('starken')
   await beto('POST', `/api/trades/${broken}/dispute`, { reason: 'Llegó rayado y no parte' })
   const get = async (id: number) => (await beto('GET', `/api/trades/${id}`)).data
-  t.mock.timers.tick(6 * 864e5)
+  t.mock.timers.tick(30 * 864e5)
+  autoRelease(db)
+  // Sin “Lo recibí” el plazo no corre
   assert.equal((await get(sent)).status, 'accepted')
-  t.mock.timers.tick(864e5 + 1)
+  assert.equal((await ana('POST', `/api/trades/${sent}/received`)).status, 409)
+  await beto('POST', `/api/trades/${sent}/received`); await beto('POST', `/api/trades/${meet}/complete`)
+  const at = (await get(sent)).release_at
+  assert.ok(at >= Date.now() + 3 * 864e5)
+  t.mock.timers.tick(at - Date.now() - 1000)
+  autoRelease(db)
+  assert.equal((await get(sent)).status, 'accepted')
+  t.mock.timers.tick(2000)
   autoRelease(db)
   assert.equal((await get(sent)).money.status, 'released')
-  assert.equal((await get(broken)).money.status, 'held')
-  // En persona, sin ninguna conformidad el plazo no corre
-  assert.equal((await get(meet)).status, 'accepted')
-  await ana('POST', `/api/trades/${meet}/complete`)
-  t.mock.timers.tick(7 * 864e5 + 1)
-  autoRelease(db)
   assert.equal((await get(meet)).status, 'completed')
+  assert.equal((await get(broken)).money.status, 'held')
 })
 
 test('administración: eliminar un nivel devuelve sus publicaciones al de partida', async () => {
@@ -394,4 +400,47 @@ test('administración: aprobar, dar de baja, retirar publicaciones, avisar y cam
   await jefa('PUT', '/api/admin/look', { fondos: { inicio: 'f03', perfil: 'ninguno' }, level: 25, title1: 'Juega más', title2: '' })
   assert.equal((await client()('GET', '/api/look')).data.fondos.inicio, 'f03')
   assert.ok((await jefa('GET', '/api/admin')).data.log.length >= 5)
+})
+
+test('plazo en días hábiles: salta fines de semana y feriados', () => {
+  const at = (d: string) => Date.parse(`${d}T15:00:00Z`)
+  // Viernes: cuentan lunes, martes y miércoles.
+  assert.equal(addBusinessDays(at('2027-03-05'), 3, []), at('2027-03-10'))
+  // Con viernes santo feriado, desde el jueves: lunes, martes y miércoles.
+  assert.equal(addBusinessDays(at('2027-03-25'), 3, ['2027-03-26']), at('2027-03-31'))
+})
+
+test('intercambio con garantía: se devuelve al completar, y quien no cumple la pierde', async t => {
+  const { db, users: [ana, beto, jefa] } = await setup('ana', 'beto', 'jefa')
+  db.run(`UPDATE users SET admin = 1 WHERE email = 'jefa@x.cl'`)
+  const swap = async () => {
+    const a = await listing(ana), b = await listing(beto)
+    const id = (await beto('POST', '/api/trades', { listing_id: a, items: [a, b], cash: 0 })).data.id
+    await ana('POST', `/api/trades/${id}/accept`, { proposal_id: (await ana('GET', `/api/trades/${id}`)).data.proposals[0].id })
+    await ana('POST', `/api/trades/${id}/pay`); await beto('POST', `/api/trades/${id}/pay`)
+    return id
+  }
+  const first = await swap()
+  const get = async (id: number) => (await ana('GET', `/api/trades/${id}`)).data
+  assert.equal((await get(first)).money.deposit, 5000)
+  assert.equal((await get(first)).money.pay, 5500)
+  await ana('POST', `/api/trades/${first}/ship`, { method: 'persona' }); await beto('POST', `/api/trades/${first}/ship`, { method: 'persona' })
+  await ana('POST', `/api/trades/${first}/received`)
+  assert.equal((await get(first)).release_at, null)
+  await beto('POST', `/api/trades/${first}/received`)
+  assert.ok((await get(first)).release_at)
+  await ana('POST', `/api/trades/${first}/complete`); await beto('POST', `/api/trades/${first}/complete`)
+  assert.equal((await get(first)).money.status, 'released')
+
+  const rates = (await jefa('GET', '/api/admin')).data.rates
+  await jefa('PUT', '/api/admin/rates', { ...rates, deposit: 8000 })
+  const second = await swap()
+  assert.equal((await get(second)).money.deposit, 8000)
+  const beta = (await beto('GET', '/api/me')).data.user.id
+  assert.equal((await jefa('POST', `/api/admin/trades/${second}/resolve`, { action: 'incumplio', user_id: beta })).status, 409)
+  t.mock.timers.enable({ apis: ['Date'], now: Date.now() + 11 * 864e5 })
+  assert.equal((await jefa('GET', '/api/admin')).data.totals.late, 1)
+  const after = (await jefa('POST', `/api/admin/trades/${second}/resolve`, { action: 'incumplio', user_id: beta })).data
+  assert.deepEqual(after.trades.find((x: any) => x.id === second).parts.map((p: any) => p.forfeit).sort((a: number, b: number) => a - b), [-8000, 8000])
+  assert.equal(db.get('SELECT state FROM users WHERE id = ?', beta)!.state, 'baja')
 })

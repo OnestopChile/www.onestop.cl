@@ -15,12 +15,12 @@ import type { Delivery, Rates } from '../../server/kinds.ts'
 import type { Share } from '../../server/money.ts'
 export type Money = Share & { status: 'preview' | 'due' | 'held' | 'released' | 'refunded' | 'void' }
 export type Overview = {
-  rates: Rates; settings: { approve: boolean }; look: Look; tickets: Ticket[]; log: { id: number; action: string; created_at: number; name: string }[]
-  totals: { earned: number; pending: number; custody: number; completed: number; users: number; tickets: number; disputes: number; waiting: number }
-  trades: { id: number; status: string; dispute: string; created_at: number; title: string; owner: string; proposer: string; cash: number
-    parts: { name: string; pay: number; payout: number; sale: number; swap: number; status: string }[] }[]
+  rates: Rates; settings: { approve: boolean; holidays: string[] }; look: Look; tickets: Ticket[]; log: { id: number; action: string; created_at: number; name: string }[]
+  totals: { earned: number; pending: number; custody: number; completed: number; users: number; tickets: number; disputes: number; late: number; waiting: number }
+  trades: { id: number; status: string; dispute: string; created_at: number; title: string; owner: string; proposer: string; cash: number; owner_id: number; proposer_id: number; late: boolean
+    parts: { name: string; pay: number; payout: number; sale: number; swap: number; deposit: number; forfeit: number; status: string }[] }[]
 }
-export type Shipment = { user_id: number; method: string; tracking: string; sent_at: number }
+export type Shipment = { user_id: number; method: string; tracking: string; sent_at: number; received_at: number | null }
 export type Listing = {
   id: number; user_id: number; kind: Kind; platform: string; game_id: string | null; title: string; condition: string; completeness: string
   description: string; wants: string; accepts_trade: boolean; accepts_money: boolean; price: number | null; plan: string; delivery: Delivery; photos: string[]
@@ -121,7 +121,7 @@ export const deals = (n: number) => n === 1 ? '1 trato completado' : `${n} trato
 export const place = (x: { comuna: string; region: string }) => [x.comuna, x.region].filter(Boolean).join(', ')
 
 export const CONDITION: Record<string, string> = { nuevo: 'Nuevo', como_nuevo: 'Como nuevo', bueno: 'Buen estado', con_detalles: 'Con detalles', para_reparar: 'Para reparar' }
-export { ACCESSORIES, DEFAULT_RATES, DELIVERY, RELEASE_DAYS, feeOf, levelDetail, levelOf } from '../../server/kinds.ts'
+export { ACCESSORIES, DEFAULT_RATES, DELIVERY, HOLIDAYS, RELEASE_DAYS, feeOf, levelDetail, levelOf } from '../../server/kinds.ts'
 export type { Delivery, Level, Rates } from '../../server/kinds.ts'
 export const COMPLETE: Record<Kind, Record<string, string>> = {
   accessory: { sellado: 'Sellado', completo: 'Con caja', sin_caja: 'Sin caja' },

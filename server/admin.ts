@@ -4,7 +4,8 @@ import { ApiError, bad, oneOf, text } from './errors.ts'
 import { notify } from './notify.ts'
 import { getRates, setRates } from './rates.ts'
 import { allTickets } from './support.ts'
-import { resolveDispute } from './checkout.ts'
+import { isLate, resolveDispute } from './checkout.ts'
+import { HOLIDAYS } from './kinds.ts'
 import { event, type Trade } from './trades.ts'
 
 type Body = Record<string, unknown>
@@ -15,8 +16,8 @@ const meta = (db: Db, key: string) => { const r = db.get('SELECT value FROM meta
 const setMeta = (db: Db, key: string, v: unknown) => db.run('INSERT OR REPLACE INTO meta (key, value) VALUES (?,?)', key, JSON.stringify(v))
 const log = (db: Db, me: number, action: string) => db.run('INSERT INTO admin_log (admin_id, action, created_at) VALUES (?,?,?)', me, action.slice(0, 200), Date.now())
 
-export type Settings = { approve: boolean }
-export const getSettings = (db: Db): Settings => meta(db, 'settings') ?? { approve: false }
+export type Settings = { approve: boolean; holidays: string[] }
+export const getSettings = (db: Db): Settings => ({ approve: false, holidays: HOLIDAYS, ...meta(db, 'settings') })
 
 /** Apariencia que la administración puede cambiar. Vacío: se usa la que trae la app. */
 export const SLOTS = ['portada', 'inicio', 'catalogo', 'publicar', 'tratos', 'perfil', 'avisos', 'publicacion', 'registro'] as const
@@ -34,13 +35,23 @@ export function setLook(db: Db, me: number, b: Body, hasPhoto: (name: string) =>
   log(db, me, 'Cambió la apariencia')
 }
 export function saveSettings(db: Db, me: number, b: Body) {
-  setMeta(db, 'settings', { approve: b.approve === true })
-  log(db, me, b.approve === true ? 'Activó la aprobación de cuentas nuevas' : 'Desactivó la aprobación de cuentas nuevas')
+  const next = getSettings(db)
+  if (b.approve !== undefined) {
+    next.approve = b.approve === true
+    log(db, me, next.approve ? 'Activó la aprobación de cuentas nuevas' : 'Desactivó la aprobación de cuentas nuevas')
+  }
+  if (b.holidays !== undefined) {
+    const list = b.holidays
+    if (!Array.isArray(list) || list.length > 100 || !list.every(d => typeof d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d) && !isNaN(Date.parse(d)))) throw bad('Escribe cada feriado como año-mes-día, por ejemplo 2027-09-17')
+    next.holidays = [...new Set(list as string[])].sort()
+    log(db, me, 'Actualizó los feriados')
+  }
+  setMeta(db, 'settings', next)
 }
 export function saveRates(db: Db, me: number, b: Body) {
   setRates(db, b)
   const r = getRates(db)
-  log(db, me, `Porcentajes: venta ${r.sale}, intercambio ${r.swap}; ${r.levels.map(l => `${l.name} +${l.extra}`).join(', ')}`)
+  log(db, me, `Porcentajes: venta ${r.sale}, intercambio ${r.swap}, garantía ${r.deposit}; ${r.levels.map(l => `${l.name} +${l.extra}`).join(', ')}`)
 }
 
 export function users(db: Db, q: string) {
@@ -92,18 +103,24 @@ export function announce(db: Db, me: number, b: Body) {
   })
 }
 export function resolve(db: Db, me: number, id: number, b: Body) {
-  const action = oneOf(b, 'action', 'decisión', ['liberar', 'devolver'])
-  resolveDispute(db, id, action)
-  log(db, me, `Trato #${id}: ${action === 'liberar' ? 'liberó el pago' : 'anuló y devolvió'}`)
+  const action = oneOf(b, 'action', 'decisión', ['liberar', 'devolver', 'incumplio'])
+  const offender = action === 'incumplio' ? Number(b.user_id) : undefined
+  db.tx(() => {
+    resolveDispute(db, id, action, offender)
+    // Quien no cumple queda fuera de la plataforma.
+    if (offender) setUserState(db, me, offender, { state: 'baja' })
+    log(db, me, `Trato #${id}: ${action === 'liberar' ? 'liberó el pago' : action === 'devolver' ? 'anuló y devolvió' : `anuló porque no cumplió la persona #${offender}`}`)
+  })
 }
 
 export function overview(db: Db) {
   const count = (sql: string): number => db.get(sql)!.n
   const sum = (column: string, where: string) => count(`SELECT COALESCE(sum(${column}), 0) AS n FROM deal_money WHERE ${where}`)
-  const trades = db.all(`SELECT t.id, t.status, t.dispute, t.created_at, l.title, o.name AS owner, p.name AS proposer,
+  const late = new Set(db.all<Trade>(`SELECT * FROM trades WHERE status = 'accepted' AND dispute = ''`).filter(t => isLate(db, t)).map(t => t.id))
+  const trades = db.all(`SELECT t.id, t.status, t.dispute, t.created_at, t.owner_id, t.proposer_id, l.title, o.name AS owner, p.name AS proposer,
       (SELECT cash FROM proposals WHERE trade_id = t.id ORDER BY id DESC LIMIT 1) AS cash
     FROM trades t JOIN listings l ON l.id = t.listing_id JOIN users o ON o.id = t.owner_id JOIN users p ON p.id = t.proposer_id
-    WHERE EXISTS (SELECT 1 FROM deal_money m WHERE m.trade_id = t.id) ORDER BY (t.dispute <> '') DESC, t.id DESC LIMIT 200`)
+    WHERE EXISTS (SELECT 1 FROM deal_money m WHERE m.trade_id = t.id) ORDER BY (t.dispute <> '') DESC, (t.status = 'accepted') DESC, t.id DESC LIMIT 200`)
   return {
     rates: getRates(db), settings: getSettings(db), look: getLook(db),
     totals: {
@@ -114,10 +131,11 @@ export function overview(db: Db) {
       users: count('SELECT count(*) AS n FROM users WHERE admin = 0'),
       tickets: count(`SELECT count(*) AS n FROM tickets WHERE status = 'abierto'`),
       disputes: count(`SELECT count(*) AS n FROM trades WHERE status = 'accepted' AND dispute <> ''`),
+      late: late.size,
       waiting: count(`SELECT count(*) AS n FROM users WHERE state = 'pendiente'`),
     },
     tickets: allTickets(db),
-    trades: trades.map(t => ({ ...t, parts: db.all('SELECT u.name, m.pay, m.payout, m.sale, m.swap, m.status FROM deal_money m JOIN users u ON u.id = m.user_id WHERE m.trade_id = ?', t.id) })),
+    trades: trades.map(t => ({ ...t, late: late.has(t.id), parts: db.all('SELECT u.name, m.pay, m.payout, m.sale, m.swap, m.deposit, m.forfeit, m.status FROM deal_money m JOIN users u ON u.id = m.user_id WHERE m.trade_id = ?', t.id) })),
     log: db.all('SELECT a.id, a.action, a.created_at, u.name FROM admin_log a JOIN users u ON u.id = a.admin_id ORDER BY a.id DESC LIMIT 60'),
   }
 }

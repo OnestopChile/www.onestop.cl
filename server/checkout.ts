@@ -3,7 +3,7 @@ import type { Db } from './store.ts'
 import { METHODS, type Method } from './delivery.ts'
 import { ApiError, bad, oneOf, text } from './errors.ts'
 import { notify } from './notify.ts'
-import { RELEASE_DAYS } from './kinds.ts'
+import { LATE_DAYS, RELEASE_DAYS } from './kinds.ts'
 import { myMoney, paidUp } from './money.ts'
 import { clp, current, deliveryOf, event, finish, load, proposalItems, release, releaseAt, type Trade } from './trades.ts'
 
@@ -27,7 +27,7 @@ export function pay(db: Db, me: number, id: number, enabled: boolean) {
     if (!enabled) throw new ApiError(409, 'Los pagos dentro de la app todavía no están activados')
     db.run(`UPDATE deal_money SET status = 'held', updated_at = ? WHERE trade_id = ? AND user_id = ?`, Date.now(), id, me)
     event(db, t, me, 'paid')
-    notify(db, other, id, m.cash_out ? `Pago de ${clp(m.pay)} retenido` : 'La otra parte pagó su comisión',
+    notify(db, other, id, m.cash_out ? `Pago de ${clp(m.pay)} retenido` : m.deposit ? 'La otra parte dejó su garantía' : 'La otra parte pagó su comisión',
       paidUp(db, id) ? 'Los pagos están listos: ya se puede entregar.' : 'Falta tu pago para poder entregar.')
   })
 }
@@ -65,6 +65,20 @@ export function ship(db: Db, me: number, id: number, b: Body) {
   })
 }
 
+/** Quien recibe marca que le llegó: ahí empieza a correr el plazo para reclamar. */
+export function received(db: Db, me: number, id: number) {
+  db.tx(() => {
+    const { t, other } = accepted(db, me, id)
+    const s = db.get('SELECT received_at FROM shipments WHERE trade_id = ? AND user_id = ?', id, other)
+    if (!s) throw new ApiError(409, 'La otra persona todavía no registra su entrega')
+    if (s.received_at) throw new ApiError(409, 'Ya marcaste que lo recibiste')
+    db.run('UPDATE shipments SET received_at = ? WHERE trade_id = ? AND user_id = ?', Date.now(), id, other)
+    event(db, t, me, 'received')
+    notify(db, other, id, 'Tu envío llegó', 'La otra persona marcó que lo recibió.')
+    announceDeadline(db, id)
+  })
+}
+
 const when = (at: number) => new Date(at).toLocaleDateString('es-CL', { day: 'numeric', month: 'long' })
 /** Avisa a ambos cuando empieza a correr el plazo. */
 export function announceDeadline(db: Db, id: number) {
@@ -72,7 +86,7 @@ export function announceDeadline(db: Db, id: number) {
   if (at === null) return
   const title = `El trato se cierra solo el ${when(at)}`
   for (const u of [t.owner_id, t.proposer_id]) if (!db.get('SELECT 1 FROM notifications WHERE user_id = ? AND trade_id = ? AND title = ?', u, id, title))
-    notify(db, u, id, title, `Si algo salió mal, informa un problema antes. Son ${RELEASE_DAYS} días.`)
+    notify(db, u, id, title, `Si algo salió mal, informa un problema antes. Son ${RELEASE_DAYS} días hábiles.`)
 }
 /** Cierra los tratos con el plazo vencido y libera su pago. */
 export function autoRelease(db: Db, now = Date.now()) {
@@ -103,13 +117,35 @@ export function withdrawDispute(db: Db, me: number, id: number) {
     announceDeadline(db, id)
   })
 }
-/** Solo para quien administra la plataforma (ver scripts/resolver.ts): liberar el pago o devolverlo. */
-export function resolveDispute(db: Db, id: number, action: 'liberar' | 'devolver') {
+/** Aceptado hace más de `LATE_DAYS` días y sigue faltando un envío o su “Lo recibí”. */
+export function isLate(db: Db, t: Trade, now = Date.now()) {
+  if (t.status !== 'accepted' || releaseAt(db, t) !== null) return false
+  const limit = now - LATE_DAYS * 864e5
+  const shipments = db.all('SELECT user_id, sent_at, received_at FROM shipments WHERE trade_id = ?', t.id)
+  if (shipments.some(s => !s.received_at && s.sent_at < limit)) return true
+  const at = db.get(`SELECT min(created_at) AS at FROM messages WHERE trade_id = ? AND kind = 'event' AND body = 'accepted'`, t.id)!.at
+  return at !== null && at < limit && proposalItems(db, current(db, t.id).id).some(l => !shipments.some(s => s.user_id === l.user_id))
+}
+
+/**
+ * Solo para quien administra la plataforma, en un trato con un problema o atrasado: liberar el pago, devolverlo o anular
+ * porque `offender` no cumplió (su garantía pasa a la otra parte).
+ */
+export function resolveDispute(db: Db, id: number, action: 'liberar' | 'devolver' | 'incumplio', offender?: number) {
   db.tx(() => {
     const t = db.get<Trade>('SELECT * FROM trades WHERE id = ?', id)
-    if (!t || t.status !== 'accepted' || !t.dispute) throw new ApiError(409, 'Ese trato no tiene un problema abierto')
+    if (!t || t.status !== 'accepted' || (!t.dispute && !isLate(db, t))) throw new ApiError(409, 'Ese trato no tiene un problema abierto')
     db.run(`UPDATE trades SET dispute = '', dispute_by = NULL WHERE id = ?`, id)
     if (action === 'liberar' && !paidUp(db, id)) throw new ApiError(409, 'Falta un pago: este trato solo se puede anular')
+    if (action === 'incumplio') {
+      if (offender !== t.owner_id && offender !== t.proposer_id) throw bad('Indica quién no cumplió')
+      const other = offender === t.owner_id ? t.proposer_id : t.owner_id, m = myMoney(db, id, offender)
+      if (m?.deposit && m.status === 'held') {
+        db.run('UPDATE deal_money SET forfeit = ? WHERE trade_id = ? AND user_id = ?', m.deposit, id, offender)
+        db.run('UPDATE deal_money SET forfeit = ? WHERE trade_id = ? AND user_id = ?', -m.deposit, id, other)
+        notify(db, other, id, `Recibes ${clp(m.deposit)} de garantía`, 'La otra parte no cumplió el trato.')
+      }
+    }
     if (action === 'liberar') finish(db, t, t.owner_id)
     else release(db, t, t.owner_id)
     for (const u of [t.owner_id, t.proposer_id]) notify(db, u, id, action === 'liberar' ? 'Revisión terminada: trato completado' : 'Revisión terminada: trato anulado')

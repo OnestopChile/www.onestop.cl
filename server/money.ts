@@ -5,6 +5,8 @@ import { getRates } from './rates.ts'
 
 export type Share = {
   cash_out: number; cash_in: number; sale_rate: number; sale: number; swap_rate: number; swap: number
+  /** Garantía que se devuelve al cerrar. `forfeit`: lo que pierde (positivo) o recibe (negativo) si alguien no cumple. */
+  deposit: number; forfeit: number
   /** Lo que debe pagar antes de la entrega y lo que se le libera al final. */
   pay: number; payout: number
 }
@@ -15,7 +17,8 @@ export function shareOf(rates: Rates, p: { cash: number; cash_from: number | nul
   const sale_rate = cash_in ? rates.sale + Math.max(0, ...sends.map(i => levelOf(rates, i.plan).extra)) : 0
   const swap_rate = sends.length && receives.length ? rates.swap : 0
   const sale = feeOf(cash_in, sale_rate), swap = feeOf(receives.reduce((n, i) => n + (i.price ?? 0), 0), swap_rate), owes = sale + swap
-  return { cash_out, cash_in, sale_rate, sale, swap_rate, swap, pay: cash_out + Math.max(0, owes - cash_in), payout: Math.max(0, cash_in - owes) }
+  const deposit = sends.length && receives.length ? rates.deposit : 0
+  return { deposit, forfeit: 0, cash_out, cash_in, sale_rate, sale, swap_rate, swap, pay: cash_out + Math.max(0, owes - cash_in) + deposit, payout: Math.max(0, cash_in - owes) }
 }
 const itemsOf = (db: Db, proposal: number) => db.all<Item>('SELECT l.user_id, l.plan, l.price FROM proposal_items i JOIN listings l ON l.id = i.listing_id WHERE i.proposal_id = ?', proposal)
 export const preview = (db: Db, p: { id: number; cash: number; cash_from: number | null }, user: number) => shareOf(getRates(db), p, itemsOf(db, p.id), user)
@@ -23,10 +26,10 @@ export const preview = (db: Db, p: { id: number; cash: number; cash_from: number
 export function fixMoney(db: Db, trade: number, p: { id: number; cash: number; cash_from: number | null }, users: number[]) {
   for (const u of users) {
     const s = preview(db, p, u)
-    db.run(`INSERT OR REPLACE INTO deal_money (trade_id, user_id, cash_out, cash_in, sale_rate, sale, swap_rate, swap, pay, payout, status, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)`,
-      trade, u, s.cash_out, s.cash_in, s.sale_rate, s.sale, s.swap_rate, s.swap, s.pay, s.payout, s.pay ? 'due' : 'held', Date.now())
+    db.run(`INSERT OR REPLACE INTO deal_money (trade_id, user_id, cash_out, cash_in, sale_rate, sale, swap_rate, swap, pay, payout, status, updated_at, deposit) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+      trade, u, s.cash_out, s.cash_in, s.sale_rate, s.sale, s.swap_rate, s.swap, s.pay, s.payout, s.pay ? 'due' : 'held', Date.now(), s.deposit)
   }
 }
 export const paidUp = (db: Db, trade: number) => !db.get(`SELECT 1 FROM deal_money WHERE trade_id = ? AND status = 'due'`, trade)
 export const myMoney = (db: Db, trade: number, user: number) => db.get<Share & { status: string }>(
-  'SELECT cash_out, cash_in, sale_rate, sale, swap_rate, swap, pay, payout, status FROM deal_money WHERE trade_id = ? AND user_id = ?', trade, user)
+  'SELECT cash_out, cash_in, sale_rate, sale, swap_rate, swap, pay, payout, deposit, forfeit, status FROM deal_money WHERE trade_id = ? AND user_id = ?', trade, user)

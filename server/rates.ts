@@ -5,7 +5,7 @@ import { DEFAULT_RATES, type Level, type Rates } from './kinds.ts'
 
 export function getRates(db: Db): Rates {
   const row = db.get(`SELECT value FROM meta WHERE key = 'rates'`)
-  return row ? JSON.parse(row.value) : DEFAULT_RATES
+  return row ? { deposit: DEFAULT_RATES.deposit, ...JSON.parse(row.value) } : DEFAULT_RATES
 }
 function percent(v: unknown, max: number, label: string) {
   if (typeof v !== 'number' || !Number.isFinite(v) || v < 0 || v > max) throw bad(`${label}: escribe un número entre 0 y ${max}`)
@@ -25,6 +25,8 @@ export function setRates(db: Db, b: Record<string, unknown>) {
   if (new Set(levels.map(l => l.id)).size !== levels.length) throw bad('Hay niveles repetidos')
   if (new Set(levels.map(l => l.name.toLowerCase())).size !== levels.length) throw bad('Dos niveles no pueden llamarse igual')
   for (const o of old.levels) if (!levels.some(l => l.id === o.id)) db.run('UPDATE listings SET plan = ? WHERE plan = ?', levels[0].id, o.id)
-  const rates: Rates = { sale: percent(b.sale, 50, 'Comisión de venta'), swap: percent(b.swap, 25, 'Comisión de intercambio'), levels }
+  const deposit = b.deposit === undefined ? old.deposit : b.deposit
+  if (typeof deposit !== 'number' || !Number.isInteger(deposit) || deposit < 0 || deposit > 200000) throw bad('Garantía: escribe un monto entre 0 y 200.000, sin decimales')
+  const rates: Rates = { deposit, sale: percent(b.sale, 50, 'Comisión de venta'), swap: percent(b.swap, 25, 'Comisión de intercambio'), levels }
   db.run(`INSERT OR REPLACE INTO meta (key, value) VALUES ('rates', ?)`, JSON.stringify(rates))
 }

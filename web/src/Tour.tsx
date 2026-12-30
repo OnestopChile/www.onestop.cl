@@ -12,9 +12,10 @@ const listing = (id: number, user_id: number, platform: string, title: string, p
   status: 'active', created_at: now, year: null, user_name: 'Nico', region: 'Valparaíso', comuna: 'Viña del Mar', i_want: false, they_want: null, ...o })
 const items = [listing(1, 2, 'ps2', 'Silent Hill 2', 60000, { i_want: true }), listing(2, 2, 'n64', 'Super Mario 64', 30000), listing(3, 2, 'gba', 'Nintendo Game Boy Advance · SP', 45000, { kind: 'console', completeness: 'sin_caja' }),
   listing(4, 2, 'ps5', 'Elden Ring', 25000), listing(5, 2, 'ps2', 'God of War', 18000), listing(6, 2, 'switch', 'Metroid Dread', null), listing(7, 2, 'n64', 'Mario Kart 64', 28000), listing(8, 2, 'ps5', 'Gran Turismo 7', 22000)]
-const money = { cash_out: 0, cash_in: 0, sale_rate: 0, sale: 0, swap_rate: 0, swap: 0, pay: 0, payout: 0, status: 'preview' as const }
+const money = { deposit: 0, forfeit: 0, cash_out: 0, cash_in: 0, sale_rate: 0, sale: 0, swap_rate: 0, swap: 0, pay: 0, payout: 0, status: 'preview' as const }
 const trade: Trade = { money, all_paid: false, my_delivery: 'vendedor', their_delivery: 'vendedor', release_at: null, shipments: [], my_address: '', their_address: '', dispute: null, test_payments: true, id: 1, status: 'pending', listing_id: 9, my_turn: true, i_done: false, they_done: false, i_rated: false, other: person(2, 'Nico'), messages: [],
   proposals: [{ id: 1, author_id: 2, cash: 0, cash_from: null, message: '¿Te tinca este cambio?', created_at: now, items: [listing(9, 1, 'switch', 'The Legend of Zelda: Tears of the Kingdom', null), items[0]] }] }
+const accepted: Trade = { ...trade, id: 2, status: 'accepted', my_turn: false, all_paid: true, money: { ...money, status: 'held' } }
 function answer(path: string): unknown {
   if (path === '/api/me') return { user: { ...person(1, 'Tú'), email: '', phone: '', admin: 0, state: 'activo' }, unread: 1, alerts: 1, latest: null }
   if (path.startsWith('/api/notifications')) return []
@@ -23,12 +24,13 @@ function answer(path: string): unknown {
   if (path.startsWith('/api/listings?')) return path.includes('featured=') ? [] : items
   if (path === '/api/rates') return DEFAULT_RATES
   if (path.startsWith('/api/listings/')) return { ...items[0], owner: person(2, 'Nico'), open_trade: null }
-  return trade
+  return path === '/api/trades/2' ? accepted : trade
 }
 const STEPS = [
   { at: '/', find: 'juego', title: 'Explora', text: 'Estos son los juegos y consolas que otros cambian. Toca uno para verlo en grande.' },
   { at: '/p/1', find: 'ofertar', title: 'Haz una oferta', text: 'Ofrece un juego tuyo, una consola, dinero o una mezcla.' },
   { at: '/tratos/1', find: 'pedir', title: 'Negocia', text: 'Si te ofrecen algo, puedes aceptarlo o pedir más: otro juego o dinero.' },
+  { at: '/tratos/2', find: 'entrega', title: 'Envía o entrega', text: 'Lleva el paquete a Chilexpress, Starken o Blue Express y anota el seguimiento, o entrega en persona. Al recibir, marca “Lo recibí”: tienes 3 días hábiles para informar un problema.' },
   { at: '/', find: 'publicar', title: 'Publica lo tuyo', text: 'Con este botón subes tus juegos y consolas para recibir ofertas.' },
 ]
 

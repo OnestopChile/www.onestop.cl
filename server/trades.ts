@@ -3,7 +3,7 @@
 import type { Db } from './store.ts'
 import { ApiError, amount, bad, idList, text } from './errors.ts'
 import { shape } from './listings.ts'
-import { RELEASE_DAYS, type Delivery } from './kinds.ts'
+import { HOLIDAYS, RELEASE_DAYS, addBusinessDays, type Delivery } from './kinds.ts'
 import { fixMoney, myMoney, paidUp, preview } from './money.ts'
 import { notify } from './notify.ts'
 
@@ -113,7 +113,7 @@ export function close(db: Db, me: number, id: number) {
     const p = current(db, id)
     if (t.status === 'accepted') {
       if (t.dispute) throw new ApiError(409, 'El trato está en revisión por un problema informado')
-      if (t.owner_done || t.proposer_done || db.get(`SELECT 1 FROM shipments WHERE trade_id = ? AND method <> 'persona'`, id))
+      if (t.owner_done || t.proposer_done || db.get(`SELECT 1 FROM shipments WHERE trade_id = ? AND (method <> 'persona' OR received_at IS NOT NULL)`, id))
         throw new ApiError(409, 'Ya hay una entrega en curso. Si algo salió mal, informa un problema.')
       release(db, t, me)
       notify(db, other, id, `${name(db, me)} canceló el trato`, 'Si había un pago retenido, se devuelve.')
@@ -147,9 +147,10 @@ export function complete(db: Db, me: number, id: number) {
       if (!db.get('SELECT 1 FROM shipments WHERE trade_id = ? AND user_id = ?', id, sender))
         throw new ApiError(409, sender === me ? 'Primero registra cómo entregaste lo tuyo' : 'La otra persona todavía no registra su entrega')
     db.run(`UPDATE trades SET ${role}_done = 1 WHERE id = ?`, id)
-    event(db, t, me, 'received')
+    db.run('UPDATE shipments SET received_at = ? WHERE trade_id = ? AND user_id = ? AND received_at IS NULL', Date.now(), id, other)
+    event(db, t, me, 'agreed')
     if (t[role === 'owner' ? 'proposer_done' : 'owner_done']) finish(db, t, me)
-    else notify(db, other, id, `${name(db, me)} dio su conformidad`, `Falta la tuya. Si hay un problema, infórmalo antes de ${RELEASE_DAYS} días.`)
+    else notify(db, other, id, `${name(db, me)} dio su conformidad`, `Falta la tuya. Si hay un problema, infórmalo antes de ${RELEASE_DAYS} días hábiles.`)
   })
 }
 /** Quién se hace cargo de lo que envía una persona, según cómo lo publicó. */
@@ -159,19 +160,19 @@ export function deliveryOf(db: Db, proposalId: number, user: number): Delivery |
   return modes.every(m => m === 'persona') ? 'persona' : modes.includes('vendedor') ? 'vendedor' : 'comprador'
 }
 /**
- * Cuándo se cierra solo un trato aceptado, o null si el plazo no ha empezado. Con envíos, corre desde que están todos
- * registrados; si todo es en persona, desde la primera conformidad. Un problema informado lo detiene.
+ * Cuándo se cierra solo un trato aceptado, o null si el plazo no ha empezado. Corre en días hábiles desde que todo lo
+ * enviado está marcado como recibido. Un problema informado lo detiene.
  */
 export function releaseAt(db: Db, t: Trade): number | null {
   if (t.status !== 'accepted' || t.dispute) return null
   const p = current(db, t.id)
   if (!paidUp(db, t.id)) return null
-  const shipments = db.all(`SELECT user_id, method, sent_at FROM shipments WHERE trade_id = ?`, t.id)
-  if (proposalItems(db, p.id).some(l => !shipments.some(s => s.user_id === l.user_id))) return null
-  const event = (body: string, pick: 'min' | 'max'): number | null => db.get(`SELECT ${pick}(created_at) AS at FROM messages WHERE trade_id = ? AND kind = 'event' AND body = ?`, t.id, body)!.at
-  const courier = shipments.some(s => s.method !== 'persona')
-  const from = courier ? Math.max(...shipments.map(s => s.sent_at)) : event('received', 'min')
-  return from === null ? null : Math.max(from, event('solved', 'max') ?? 0) + RELEASE_DAYS * 864e5
+  const shipments = db.all('SELECT user_id, received_at FROM shipments WHERE trade_id = ?', t.id)
+  if (proposalItems(db, p.id).some(l => !shipments.some(s => s.user_id === l.user_id && s.received_at))) return null
+  const solved: number = db.get(`SELECT max(created_at) AS at FROM messages WHERE trade_id = ? AND kind = 'event' AND body = 'solved'`, t.id)!.at ?? 0
+  const settings = db.get(`SELECT value FROM meta WHERE key = 'settings'`)
+  const holidays: string[] = (settings && JSON.parse(settings.value).holidays) || HOLIDAYS
+  return addBusinessDays(Math.max(solved, ...shipments.map(s => s.received_at)), RELEASE_DAYS, holidays)
 }
 export function finish(db: Db, t: Trade, actor: number) {
   db.run(`UPDATE trades SET status = 'completed' WHERE id = ?`, t.id)
@@ -186,6 +187,8 @@ export function finish(db: Db, t: Trade, actor: number) {
       notify(db, o.proposer_id, o.id, `${l.title} ya no está disponible`)
     }
   }
+  for (const m of db.all(`SELECT user_id, deposit FROM deal_money WHERE trade_id = ? AND deposit > 0 AND status = 'held'`, t.id))
+    notify(db, m.user_id, t.id, `Te devolvimos tu garantía de ${clp(m.deposit)}`, 'El trato quedó completado.')
   for (const m of db.all(`SELECT user_id, cash_in, sale, swap, payout FROM deal_money WHERE trade_id = ? AND payout > 0 AND status = 'held'`, t.id))
     notify(db, m.user_id, t.id, `Se liberó tu pago de ${clp(m.payout)}`, `${clp(m.cash_in)} menos ${clp(m.sale + m.swap)} de comisión Gms4All`)
   db.run(`UPDATE deal_money SET status = CASE status WHEN 'held' THEN 'released' ELSE 'void' END, updated_at = ? WHERE trade_id = ? AND status IN ('due','held')`, Date.now(), t.id)
@@ -236,7 +239,7 @@ export function getTrade(db: Db, me: number, id: number) {
     // El teléfono y la dirección solo se comparten una vez cerrado el acuerdo.
     other: db.get(`SELECT id, name, region, comuna${open ? ', phone' : ''} FROM users WHERE id = ?`, other),
     money, all_paid: open && paidUp(db, id), my_delivery: deliveryOf(db, last.id, me), their_delivery: deliveryOf(db, last.id, other),
-    shipments: db.all('SELECT user_id, method, tracking, sent_at FROM shipments WHERE trade_id = ?', id),
+    shipments: db.all('SELECT user_id, method, tracking, sent_at, received_at FROM shipments WHERE trade_id = ?', id),
     my_address: address(me), their_address: address(other),
     dispute: t.dispute ? { reason: t.dispute, mine: t.dispute_by === me } : null,
     release_at: releaseAt(db, t),

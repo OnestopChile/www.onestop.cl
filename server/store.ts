@@ -86,7 +86,7 @@ export function attach(raw: RawDb) {
   raw.exec(SCHEMA)
   // Columnas agregadas después de la primera versión.
   for (const [table, column, type] of [['users', 'phone', "TEXT NOT NULL DEFAULT ''"], ['trades', 'dispute', "TEXT NOT NULL DEFAULT ''"], ['trades', 'dispute_by', 'INTEGER'],
-    ['listings', 'plan', "TEXT NOT NULL DEFAULT 'snake'"], ['listings', 'delivery', "TEXT NOT NULL DEFAULT 'vendedor'"], ['users', 'admin', 'INTEGER NOT NULL DEFAULT 0'], ['users', 'state', "TEXT NOT NULL DEFAULT 'activo'"], ['notifications', 'ticket_id', 'INTEGER']])
+    ['listings', 'plan', "TEXT NOT NULL DEFAULT 'snake'"], ['listings', 'delivery', "TEXT NOT NULL DEFAULT 'vendedor'"], ['users', 'admin', 'INTEGER NOT NULL DEFAULT 0'], ['users', 'state', "TEXT NOT NULL DEFAULT 'activo'"], ['notifications', 'ticket_id', 'INTEGER'], ['deal_money', 'deposit', 'INTEGER NOT NULL DEFAULT 0'], ['deal_money', 'forfeit', 'INTEGER NOT NULL DEFAULT 0'], ['shipments', 'received_at', 'INTEGER']])
     if (!raw.prepare(`SELECT 1 FROM pragma_table_info('${table}') WHERE name = '${column}'`).get()) raw.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${type}`)
   let depth = 0
   return {

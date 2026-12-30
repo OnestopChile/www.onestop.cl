@@ -238,7 +238,7 @@ export function createApp(db: Db, opt: Options) {
   action('counter', active(trades.counter)); action('accept', active(trades.accept)); action('close', trades.close)
   action('complete', (db, me, id) => { trades.complete(db, me, id); checkout.announceDeadline(db, id) }); action('messages', trades.say); action('rating', trades.rate)
   action('pay', (db, me, id) => checkout.pay(db, me, id, !!opt.testPayments))
-  action('address', checkout.setAddress); action('ship', checkout.ship); action('dispute', checkout.dispute); action('solved', checkout.withdrawDispute)
+  action('address', checkout.setAddress); action('ship', checkout.ship); action('dispute', checkout.dispute); action('solved', checkout.withdrawDispute); action('received', checkout.received)
 
   app.all('/api/*', c => c.json({ error: 'No encontrado' }, 404))
   return app

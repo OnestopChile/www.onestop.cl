@@ -24,7 +24,7 @@ export function AdminPage() {
     try { set(await api(`/admin/${path}`, method, body)); await refresh() } catch (e) { setErr((e as Error).message); throw e }
   }
   const tab = params.get('ver') ?? 'resumen', x = d.totals
-  const pending: Record<string, number> = { temas: x.tickets, usuarios: x.waiting, tratos: x.disputes }
+  const pending: Record<string, number> = { temas: x.tickets, usuarios: x.waiting, tratos: x.disputes + x.late }
   const go = (v: string) => { setErr(''); setParams({ ver: v }, { replace: true }) }
   const p = { d, change }
   return <div className="admin">
@@ -36,7 +36,7 @@ export function AdminPage() {
     {tab === 'usuarios' && <Users {...p} />}
     {tab === 'publicaciones' && <Listings {...p} />}
     {tab === 'tratos' && <Deals {...p} />}
-    {tab === 'comisiones' && <RatesForm {...p} />}
+    {tab === 'comisiones' && <><RatesForm {...p} /><Holidays {...p} /></>}
     {tab === 'apariencia' && <Appearance {...p} />}
     {tab === 'bitacora' && (d.log.length ? <ul className="deals">{d.log.map(l => <li key={l.id}><p className="small">{l.action}</p><p className="muted small">{l.name} · {ago(l.created_at)}</p></li>)}</ul> : <p className="muted">Sin movimientos todavía.</p>)}
   </div>
@@ -44,14 +44,14 @@ export function AdminPage() {
 
 function Summary({ d, change, go }: Props & { go: (v: string) => void }) {
   const x = d.totals, [title, setTitle] = useState(''), [body, setBody] = useState(''), [sent, setSent] = useState(false)
-  const todo = ([['temas', x.tickets, 'tema espera tu respuesta', 'temas esperan tu respuesta'], ['tratos', x.disputes, 'trato con dinero retenido por un problema', 'tratos con dinero retenido por un problema'], ['usuarios', x.waiting, 'cuenta espera aprobación', 'cuentas esperan aprobación']] as const).filter(t => t[1] > 0)
+  const todo = ([['temas', x.tickets, 'tema espera tu respuesta', 'temas esperan tu respuesta'], ['tratos', x.disputes, 'trato con dinero retenido por un problema', 'tratos con dinero retenido por un problema'], ['usuarios', x.waiting, 'cuenta espera aprobación', 'cuentas esperan aprobación'], ['tratos', x.late, 'trato atrasado: falta un envío o “Lo recibí”', 'tratos atrasados: falta un envío o “Lo recibí”']] as const).filter(t => t[1] > 0)
   const send = async (e: FormEvent) => {
     e.preventDefault()
     if (!await ask(`¿Enviar “${title}” a todas las personas?`, 'Enviar')) return
     await change('announce', 'POST', { title, body }).then(() => { setTitle(''); setBody(''); setSent(true) }, () => {})
   }
   return <>
-    <section><h2>Pendientes</h2>{todo.length ? <ul className="deals">{todo.map(([v, n, one, many]) => <li key={v}><button className="link" onClick={() => go(v)}>{n} {n === 1 ? one : many}</button></li>)}</ul> : <p className="muted">Nada pendiente.</p>}</section>
+    <section><h2>Pendientes</h2>{todo.length ? <ul className="deals">{todo.map(([v, n, one, many]) => <li key={one}><button className="link" onClick={() => go(v)}>{n} {n === 1 ? one : many}</button></li>)}</ul> : <p className="muted">Nada pendiente.</p>}</section>
     <dl className="stats">{[['Comisiones cobradas', clp(x.earned)], ['Comisiones por liberar', clp(x.pending)], ['Dinero retenido', clp(x.custody)], ['Tratos completados', x.completed], ['Usuarios', x.users]].map(([t, v]) =>
       <div key={t}><dt>{t}</dt><dd>{v}</dd></div>)}</dl>
     <section><h2>Aviso a todos</h2><form className="form" onSubmit={send}>
@@ -101,21 +101,37 @@ function Listings({ change }: Props) {
 }
 
 function Deals({ d, change }: Props) {
-  const resolve = async (id: number, action: 'liberar' | 'devolver') => {
-    if (await ask(action === 'liberar' ? `¿Dar por completado el trato ${id} y liberar el pago?` : `¿Anular el trato ${id} y devolver el dinero?`, action === 'liberar' ? 'Liberar' : 'Devolver')) await change(`trades/${id}/resolve`, 'POST', { action }).catch(() => {})
+  const resolve = async (id: number, question: string, yes: string, body: object) => {
+    if (await ask(question, yes)) await change(`trades/${id}/resolve`, 'POST', body).catch(() => {})
   }
-  return !d.trades.length ? <p className="muted">Todavía no hay tratos aceptados.</p> : <ul className="deals">{d.trades.map(t => <li key={t.id} className={t.dispute ? 'warnbox' : ''}>
-    <p><b>#{t.id} · {t.title}</b><span className="muted">{STATE[t.status]}</span></p>
+  return !d.trades.length ? <p className="muted">Todavía no hay tratos aceptados.</p> : <ul className="deals">{d.trades.map(t => <li key={t.id} className={t.dispute || t.late ? 'warnbox' : ''}>
+    <p><b>#{t.id} · {t.title}</b><span className="muted">{t.late ? 'Atrasado' : STATE[t.status]}</span></p>
     <p className="muted small">{t.owner} y {t.proposer} · {new Date(t.created_at).toLocaleDateString('es-CL')}{t.cash > 0 && ` · dinero ${clp(t.cash)}`}</p>
-    <table><thead><tr><th>Persona</th><th>Pagó</th><th>Comisión</th><th>Recibe</th><th>Estado</th></tr></thead>
-      <tbody>{t.parts.map(p => <tr key={p.name}><td>{p.name}</td><td>{clp(p.pay)}</td><td>{clp(p.sale + p.swap)}</td><td>{clp(p.payout)}</td><td>{MONEY[p.status]}</td></tr>)}</tbody></table>
-    {t.dispute && <><p className="small">Problema: {t.dispute}</p><div className="actions"><button className="btn" onClick={() => resolve(t.id, 'liberar')}>Liberar pago</button><button className="btn ghost" onClick={() => resolve(t.id, 'devolver')}>Anular y devolver</button></div></>}
+    <table><thead><tr><th>Persona</th><th>Pagó</th><th>Comisión</th><th>Garantía</th><th>Recibe</th><th>Estado</th></tr></thead>
+      <tbody>{t.parts.map(p => <tr key={p.name}><td>{p.name}</td><td>{clp(p.pay)}</td><td>{clp(p.sale + p.swap)}</td>
+        <td>{p.forfeit > 0 ? 'Perdida' : p.forfeit < 0 ? `+${clp(-p.forfeit)}` : clp(p.deposit)}</td><td>{clp(p.payout)}</td><td>{MONEY[p.status]}</td></tr>)}</tbody></table>
+    {t.dispute && <p className="small">Problema: {t.dispute}</p>}
+    {(t.dispute || t.late) && <div className="actions">
+      <button className="btn" onClick={() => resolve(t.id, `¿Dar por completado el trato ${t.id} y liberar el pago?`, 'Liberar', { action: 'liberar' })}>Liberar pago</button>
+      <button className="btn ghost" onClick={() => resolve(t.id, `¿Anular el trato ${t.id} y devolver el dinero?`, 'Devolver', { action: 'devolver' })}>Anular y devolver</button>
+      {([[t.owner_id, t.owner, t.proposer], [t.proposer_id, t.proposer, t.owner]] as const).map(([user, name, other]) =>
+        <button key={user} className="btn danger" onClick={() => resolve(t.id, `¿${name} no cumplió? Se anula el trato, su garantía pasa a ${other} y su cuenta se da de baja.`, 'Dar de baja', { action: 'incumplio', user_id: user })}>{name} no cumplió</button>)}</div>}
   </li>)}</ul>
+}
+
+function Holidays({ d, change }: Props) {
+  const [text, set] = useState(d.settings.holidays.join('\n')), [ok, setOk] = useState(false)
+  const save = async (e: FormEvent) => { e.preventDefault(); await change('settings', 'PUT', { holidays: text.split(/[\s,;]+/).filter(Boolean) }).then(() => setOk(true), () => {}) }
+  return <form className="form" onSubmit={save}>
+    <label>Feriados (no cuentan como días hábiles), uno por línea: año-mes-día<textarea rows={5} value={text} onChange={e => { set(e.target.value); setOk(false) }} /></label>
+    {ok && <p className="note" role="status">Feriados guardados</p>}
+    <button className="btn">Guardar feriados</button>
+  </form>
 }
 
 const show = (n: number) => String(n).replace('.', ',')
 const num = (s: string) => Number(s.trim().replace(',', '.') || 0)
-const form = (r: Rates) => ({ sale: show(r.sale), swap: show(r.swap), levels: r.levels.map(l => ({ id: l.id, name: l.name, extra: show(l.extra), turns: show(l.turns) })) })
+const form = (r: Rates) => ({ sale: show(r.sale), swap: show(r.swap), deposit: String(r.deposit), levels: r.levels.map(l => ({ id: l.id, name: l.name, extra: show(l.extra), turns: show(l.turns) })) })
 function RatesForm({ d, change }: Props) {
   const [f, set] = useState(() => form(d.rates)), [ok, setOk] = useState(false), [error, setError] = useState('')
   const up = (x: Partial<typeof f>) => { setOk(false); set(c => ({ ...c, ...x })) }
@@ -128,7 +144,7 @@ function RatesForm({ d, change }: Props) {
   const save = async (e: FormEvent) => {
     e.preventDefault(); setError('')
     try {
-      await change('rates', 'PUT', { sale: num(f.sale), swap: num(f.swap), levels: f.levels.map(l => ({ id: l.id, name: l.name, extra: num(l.extra), turns: num(l.turns) })) })
+      await change('rates', 'PUT', { sale: num(f.sale), swap: num(f.swap), deposit: num(f.deposit.replace(/[.$\s]/g, '')), levels: f.levels.map(l => ({ id: l.id, name: l.name, extra: num(l.extra), turns: num(l.turns) })) })
       // Los niveles nuevos vuelven con su identificador: hay que quedarse con él.
       const fresh = await api<Overview>('/admin'); set(form(fresh.rates)); setOk(true)
     } catch (err) { setError((err as Error).message) }
@@ -136,6 +152,7 @@ function RatesForm({ d, change }: Props) {
   return <form className="form" onSubmit={save}>
     <div className="two"><label>Venta (% sobre el dinero)<input inputMode="decimal" name="sale" value={f.sale} onChange={e => up({ sale: e.target.value })} /></label>
       <label>Intercambio (% cada parte)<input inputMode="decimal" name="swap" value={f.swap} onChange={e => up({ swap: e.target.value })} /></label></div>
+    <label>Garantía de cada parte en un intercambio ($)<input inputMode="numeric" name="deposit" value={f.deposit} onChange={e => up({ deposit: e.target.value })} /></label>
     <div className="levels"><span>Nivel</span><span>Extra %</span><span>Carrusel</span><span />{f.levels.map((l, i) => [
       <input key={`n${i}`} aria-label={`Nombre del nivel ${i + 1}`} value={l.name} maxLength={20} onChange={e => edit(i, 'name', e.target.value)} />,
       <input key={`e${i}`} aria-label={`Extra de ${l.name}`} inputMode="decimal" value={l.extra} onChange={e => edit(i, 'extra', e.target.value)} />,

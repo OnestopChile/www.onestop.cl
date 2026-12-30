@@ -24,12 +24,13 @@ export function Deal({ t, me, act, busy }: { t: Trade; me: number; act: Act; bus
     {t.dispute && <div className="note warnbox"><b>Trato en revisión</b><p>{t.dispute.mine ? 'Informaste' : `${name} informó`}: {t.dispute.reason}</p><p className="muted small">El dinero sigue retenido hasta que se resuelva.</p>
       {t.dispute.mine && <button className="btn ghost" disabled={busy} onClick={() => act('solved')}>Ya lo solucionamos</button>}</div>}
     <ol className="steps-list">
-      {(p.cash > 0 || money.pay > 0 || !paid) && <Step n={++n} title={p.cash ? 'Pago' : 'Comisión'} done={paid}>
+      {(p.cash > 0 || money.pay > 0 || !paid) && <Step n={++n} title={p.cash ? 'Pago' : money.deposit ? 'Garantía y comisión' : 'Comisión'} done={paid}>
         <MoneySummary m={money} />
         {money.status === 'due' ? <button className="btn cta" disabled={busy || !!t.dispute} onClick={async () => { if (await ask(t.test_payments ? `Pago de prueba de ${clp(money.pay)}: no se mueve dinero real.` : `¿Pagar ${clp(money.pay)}?`, 'Pagar')) act('pay') }}>Pagar {clp(money.pay)}</button>
           : money.pay > 0 && <p><Icon n="lock" s={15} /> Tu pago quedó retenido por Gms4All.</p>}
         {!paid && money.status !== 'due' && <p>Esperando el pago de {name}. No entregues nada todavía.</p>}
         {paid && p.cash > 0 && <p className="muted small">El dinero se libera cuando los dos den conformidad.</p>}
+        {money.deposit > 0 && <p className="muted small">{money.status === 'released' ? 'Tu garantía fue devuelta.' : 'La garantía se te devuelve al completar el trato. Si no cumples, la pierdes y tu cuenta se da de baja.'}</p>}
         {t.test_payments && <p className="muted small">Modo de prueba: no se mueve dinero real.</p>}</Step>}
       <Step n={++n} title="Entrega" done={delivered}>
         {theySend && <form className="mini-form" onSubmit={e => submit(e, 'address', { address })}>
@@ -38,16 +39,19 @@ export function Deal({ t, me, act, busy }: { t: Trade; me: number; act: Act; bus
         {iSend && (mine ? <p><b>Lo tuyo:</b> {shipment(mine)}</p> : !paid ? <p className="muted">Podrás entregar cuando los pagos estén retenidos.</p> : <form className="mini-form" onSubmit={e => submit(e, 'ship', { method, tracking })}>
           {t.their_address && m.courier && <p><b>Enviar a:</b> {t.their_address}</p>}
           <p className="small">{DELIVERY[t.my_delivery!].own}</p>
-          <label>¿Cómo entregas lo tuyo?<select value={method} onChange={e => { setMethod(e.target.value as Method); setTracking('') }}>{Object.entries(METHODS).filter(([, x]) => !meetOnly || !x.courier).map(([k, x]) => <option key={k} value={k}>{x.name}</option>)}</select></label>
+          <label data-tour="entrega">¿Cómo entregas lo tuyo?<select value={method} onChange={e => { setMethod(e.target.value as Method); setTracking('') }}>{Object.entries(METHODS).filter(([, x]) => !meetOnly || !x.courier).map(([k, x]) => <option key={k} value={k}>{x.name}</option>)}</select></label>
           <p className="muted small">{m.help} {m.url && <a href={m.url} target="_blank" rel="noopener noreferrer">Abrir {m.name}</a>}</p>
           {m.courier && !t.their_address && <p className="warn small">Falta que {name} indique su dirección.</p>}
           {m.courier && <label>{method === 'uber' ? 'Enlace de seguimiento' : 'Número de seguimiento'}<input value={tracking} onChange={e => setTracking(e.target.value)} maxLength={300} inputMode={method === 'uber' ? 'url' : 'text'} /></label>}
           <button className="btn" disabled={busy || !!t.dispute || (m.courier && (!t.their_address || tracking.trim().length < 4))}>{m.courier ? 'Ya lo envié' : 'Elegir entrega en persona'}</button></form>)}
         {theySend && !theirs && <p className="small">{name} {DELIVERY[t.their_delivery!].other}</p>}
         {theySend && <p><b>De {name}:</b> {theirs ? shipment(theirs) : 'todavía no registra su entrega.'}</p>}
+        {theySend && theirs && (theirs.received_at ? <p><Icon n="check" s={15} /> Marcaste que lo recibiste.</p>
+          : <button className="btn" disabled={busy || !!t.dispute} onClick={async () => { if (await ask(`¿Ya tienes en tus manos lo que te envió ${name}? Tendrás ${RELEASE_DAYS} días hábiles para informar un problema.`, 'Lo recibí')) act('received') }}>Lo recibí</button>)}
+        {iSend && mine?.received_at && <p className="small">{name} marcó que recibió lo tuyo.</p>}
       </Step>
       <Step n={++n} title="Conformidad" done={t.i_done && t.they_done}>
-        <p className="muted small">{t.release_at ? `Si nadie informa un problema, se cierra solo el ${new Date(t.release_at).toLocaleDateString('es-CL', { day: 'numeric', month: 'long' })}${p.cash ? ' y se libera el pago' : ''}.` : `Habrá ${RELEASE_DAYS} días para informar un problema; después se cierra solo.`}</p>
+        <p className="muted small">{t.release_at ? `Si nadie informa un problema, se cierra solo el ${new Date(t.release_at).toLocaleDateString('es-CL', { day: 'numeric', month: 'long' })}${p.cash ? ' y se libera el pago' : ''}.` : `Desde que se marque “Lo recibí” habrá ${RELEASE_DAYS} días hábiles para informar un problema; después se cierra solo.`}</p>
         {t.i_done ? <p>Diste tu conformidad. Falta la de {name}.</p> : <>
           {t.they_done && <p>{name} ya dio su conformidad.</p>}
           <button className="btn cta" disabled={busy || !paid || !delivered || !!t.dispute} onClick={async () => { if (await ask(p.cash ? 'Confirma solo si recibiste todo y está bien. Con ambas conformidades se libera el pago.' : 'Confirma solo si recibiste todo y está bien.', 'Estoy conforme')) act('complete') }}>Estoy conforme</button></>}

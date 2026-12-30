@@ -44,13 +44,14 @@ export function FeeTable({ amount, rate }: { amount: number; rate: number }) {
 }
 /** Lo que una persona paga y recibe en un trato, con la comisión a la vista. */
 export function MoneySummary({ m }: { m: Money }) {
-  if (!m.cash_out && !m.cash_in && !m.sale && !m.swap) return null
+  if (!m.cash_out && !m.cash_in && !m.sale && !m.swap && !m.deposit) return null
   const pct = (n: number) => `${String(n).replace('.', ',')}%`
   return <dl className="fee">
     {m.cash_out > 0 && <><dt>Dinero que pones</dt><dd>{clp(m.cash_out)}</dd></>}
     {m.cash_in > 0 && <><dt>Dinero que te pagan</dt><dd>{clp(m.cash_in)}</dd></>}
     {m.sale > 0 && <><dt>Comisión por venta ({pct(m.sale_rate)})</dt><dd>{clp(m.sale)}</dd></>}
     {m.swap > 0 && <><dt>Comisión por intercambio ({pct(m.swap_rate)})</dt><dd>{clp(m.swap)}</dd></>}
+    {m.deposit > 0 && <><dt>Garantía (se devuelve)</dt><dd>{clp(m.deposit)}</dd></>}
     <dt className="total">Pagas tú</dt><dd className="total">{clp(m.pay)}</dd>
     {m.cash_in > 0 && <><dt className="total">Recibes</dt><dd className="total">{clp(m.payout)}</dd></>}</dl>
 }
