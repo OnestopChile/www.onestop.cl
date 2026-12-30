@@ -67,7 +67,7 @@ function PhoneChange({ phone, done }: { phone: string; done: () => unknown }) {
     setBusy(false)
   }
   return <details><summary>Cambiar teléfono</summary><form className="form" onSubmit={submit}>
-    <p className="muted small">Tu número actual es <b>{phone}</b>.</p>
+    <p className="muted small">{phone ? <>Tu número actual es <b>{phone}</b>.</> : <b>Tu cuenta no tiene teléfono: agrega uno para seguir publicando y ofertando.</b>}</p>
     {sent ? <CodeField sent={sent} code={code} setCode={setCode} /> : <>
       <label>Número nuevo<input name="phone" type="tel" required maxLength={30} placeholder="+56 9 1234 5678" /></label>
       <label>Tu contraseña<input name="password" type="password" required autoComplete="current-password" /></label></>}

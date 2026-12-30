@@ -83,6 +83,17 @@ export function setUserState(db: Db, me: number, id: number, b: Body) {
     log(db, me, `${state === 'baja' ? 'Dio de baja' : u.state === 'pendiente' ? 'Aprobó' : 'Reactivó'} a ${u.name} (#${id})`)
   })
 }
+/** El número quedó en manos de otra persona (las compañías los reasignan): se quita de esta cuenta para que pueda usarse. */
+export function freePhone(db: Db, me: number, id: number) {
+  db.tx(() => {
+    const u = db.get('SELECT name, phone, admin FROM users WHERE id = ?', id)
+    if (!u || u.admin || !u.phone) throw new ApiError(404, 'Esa cuenta no tiene un número para liberar')
+    db.run(`UPDATE users SET phone = '' WHERE id = ?`, id)
+    db.run(`INSERT INTO phone_changes (user_id, old_phone, new_phone, created_at) VALUES (?,?,'',?)`, id, u.phone, Date.now())
+    notify(db, id, null, 'Quitamos el teléfono de tu cuenta', 'Agrega tu número actual en Perfil, “Cambiar teléfono”.')
+    log(db, me, `Liberó el número ${u.phone} de ${u.name} (#${id})`)
+  })
+}
 export function listings(db: Db, q: string) {
   return db.all(`SELECT l.id, l.title, l.platform, l.kind, l.price, l.plan, l.status, u.name AS user_name FROM listings l JOIN users u ON u.id = l.user_id
     WHERE l.status <> 'removed' AND (l.title LIKE ? OR u.name LIKE ?) ORDER BY l.id DESC LIMIT 100`, `%${q.replace(/[%_]/g, '')}%`, `%${q.replace(/[%_]/g, '')}%`)

@@ -70,7 +70,8 @@ export function createApp(db: Db, opt: Options) {
   const auth = (c: Context<Env>) => { const me = c.get('me'); if (!me) throw new ApiError(401, 'Inicia sesión para continuar'); return me }
   /** Para publicar y negociar, la cuenta tiene que estar aprobada y vigente. */
   const member = (c: Context<Env>) => {
-    const me = auth(c), state = db.get('SELECT state FROM users WHERE id = ?', me)!.state
+    const me = auth(c), { state, phone } = db.get('SELECT state, phone FROM users WHERE id = ?', me)!
+    if (!phone) throw new ApiError(403, 'Agrega tu teléfono en Perfil, “Cambiar teléfono”, para seguir.')
     if (state === 'pendiente') throw new ApiError(403, 'Tu cuenta está en revisión. Te avisaremos cuando se apruebe.')
     if (state === 'baja') throw new ApiError(403, 'Tu cuenta está dada de baja. Escríbenos desde Ayuda.')
     return me
@@ -285,6 +286,7 @@ export function createApp(db: Db, opt: Options) {
   change('post', 'announce', (me, _, b) => admins.announce(db, me, b))
   change('post', 'users/:id', (me, c, b) => admins.setUserState(db, me, id(c), b))
   change('post', 'listings/:id/remove', (me, c, b) => admins.removeListing(db, me, id(c), b))
+  change('post', 'users/:id/free-phone', (me, c) => admins.freePhone(db, me, id(c)))
   change('post', 'trades/:id/release', (me, c) => admins.approveRelease(db, me, id(c)))
   change('post', 'trades/:id/resolve', (me, c, b) => admins.resolve(db, me, id(c), b))
 

@@ -82,9 +82,10 @@ function Users({ d, change }: Props) {
     <input type="search" value={q} onChange={e => setQ(e.target.value)} placeholder="Buscar por nombre o correo" aria-label="Buscar personas" />
     {!data ? <Loading /> : <ul className="deals">{data.map(u => <li key={u.id}>
       <p><b>{u.name}</b><span className={`state ${u.state}`}>{u.state === 'activo' ? 'Activa' : u.state === 'baja' ? 'De baja' : 'Por aprobar'}</span></p>
-      <p className="muted small">{u.email} · <Phone n={u.phone} />{u.phone_changes.map(c => <span key={c.created_at}><br />Cambió de {c.old_phone} a {c.new_phone} {ago(c.created_at)}</span>)}<br />{[u.comuna, u.region].filter(Boolean).join(', ')} · {u.listings} publicadas · {u.completed} tratos</p>
+      <p className="muted small">{u.email} · {u.phone ? <Phone n={u.phone} /> : 'Sin teléfono'}{u.phone_changes.map(c => <span key={c.created_at}><br />{c.new_phone ? `Cambió de ${c.old_phone} a ${c.new_phone}` : `Liberaste el ${c.old_phone}`} {ago(c.created_at)}</span>)}<br />{[u.comuna, u.region].filter(Boolean).join(', ')} · {u.listings} publicadas · {u.completed} tratos</p>
       <div className="actions">{u.state !== 'activo' && <button className="btn" onClick={() => set(u, 'activo')}>{u.state === 'pendiente' ? 'Aceptar' : 'Reactivar'}</button>}
-        {u.state !== 'baja' && <button className="btn ghost" onClick={() => set(u, 'baja')}>{u.state === 'pendiente' ? 'Rechazar' : 'Dar de baja'}</button>}</div></li>)}</ul>}
+        {u.state !== 'baja' && <button className="btn ghost" onClick={() => set(u, 'baja')}>{u.state === 'pendiente' ? 'Rechazar' : 'Dar de baja'}</button>}
+        {u.phone && <button className="link" onClick={async () => { if (await ask(`¿Liberar el ${u.phone}? ${u.name} queda sin teléfono y otra cuenta podrá usarlo${u.state === 'baja' ? ', incluso la misma persona con otro correo' : ''}.`, 'Liberar número')) await change(`users/${u.id}/free-phone`, 'POST', {}).then(reload, () => {}) }}>Liberar número</button>}</div></li>)}</ul>}
   </>
 }
 

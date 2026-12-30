@@ -585,3 +585,20 @@ test('un teléfono por cuenta, también al cambiarlo', async () => {
   db.run(`UPDATE users SET state = 'baja' WHERE email = 'ana@x.cl'`)
   assert.equal((await ana('POST', '/api/me/phone', { phone: '966666666', password: 'secreta123' })).status, 403)
 })
+
+test('liberar un número reasignado: la cuenta anterior queda sin él y otra puede usarlo', async () => {
+  const { db, client, users: [ana, jefa] } = await setup('ana', 'jefa')
+  db.run(`UPDATE users SET admin = 1 WHERE email = 'jefa@x.cl'`)
+  const uid = db.get(`SELECT id FROM users WHERE email = 'ana@x.cl'`)!.id
+  const data = { email: 'o@x.cl', password: 'secreta123', name: 'Otra', phone: '912345678' }
+  assert.equal((await client()('POST', '/api/register', data)).status, 409)
+  assert.equal((await ana('POST', `/api/admin/users/${uid}/free-phone`)).status, 403)
+  assert.equal((await jefa('POST', `/api/admin/users/${uid}/free-phone`)).status, 200)
+  assert.equal((await jefa('POST', `/api/admin/users/${uid}/free-phone`)).status, 404)
+  await signup(client(), data)
+  // Sin teléfono no publica ni oferta hasta agregar uno
+  assert.equal((await ana('POST', '/api/listings', {})).status, 403)
+  const sent = (await ana('POST', '/api/me/phone', { phone: '977777777', password: 'secreta123' })).data
+  assert.equal((await ana('POST', '/api/me/phone/verify', { ticket: sent.ticket, code: sent.test_code })).status, 200)
+  assert.notEqual((await ana('POST', '/api/listings', {})).status, 403)
+})
