@@ -2,7 +2,7 @@ import { CodeField, type Sent } from './Login.tsx'
 import { useContext, useState, type FormEvent } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { REGIONS, TourCtx, ago, api, deals, place, useApi, useRemoteChange, useSession, type Listing, type Profile, type Wish } from '../lib.ts'
-import { Empty, Err, Icon, Items, Loading, Stars } from '../ui.tsx'
+import { Backing, Empty, Err, Icon, Items, Loading, Stars } from '../ui.tsx'
 
 export const wishName = (w: Wish) => [w.title, w.detail].filter(Boolean).join(' · ') || 'La consola'
 export function Wishes({ list, onRemove }: { list: Wish[]; onRemove?: (w: Wish) => void }) {
@@ -37,7 +37,9 @@ export function MyProfile() {
   }
   return <>
     <h1>{me.name}</h1>
-    <p><Stars n={me.rating} count={me.ratings} /> · <span className="small">{deals(me.completed)}</span></p>
+    <p><Stars n={me.rating} count={me.ratings} /> · <span className="small">{me.completed ? deals(me.completed) : 'Nuevo en Gms4All'}</span></p>
+    {!!me.verified && <p className="proofs"><span className="ok-pill"><Icon n="check" s={14} />Teléfono verificado</span></p>}
+    <Backing />
     <p><Link className="btn ghost" to="/premium">{me.premium_until > Date.now() ? 'Premium activo' : 'Hazte Premium'}</Link></p>
     <section><h2>Publicado</h2>{!data ? <Loading /> : data.listings.length ? <Items items={data.listings} /> : <p className="muted">Todavía nada. <Link to="/publicar">Publica tu primer juego</Link></p>}</section>
     <section><h2>Mi lista de deseos</h2>

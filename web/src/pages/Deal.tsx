@@ -2,7 +2,7 @@
 import { useState, type FormEvent } from 'react'
 import { Link } from 'react-router-dom'
 import { DELIVERY, RELEASE_DAYS, api, clp, net, type Trade } from '../lib.ts'
-import { Icon, MoneySummary, PackagePhotos, ask } from '../ui.tsx'
+import { Backing, Icon, MoneySummary, PackagePhotos, ask } from '../ui.tsx'
 import { shrink } from './Publish.tsx'
 import { METHODS, type Method } from '../../../server/delivery.ts'
 
@@ -40,6 +40,7 @@ export function Deal({ t, me, act, busy }: { t: Trade; me: number; act: Act; bus
     <ol className="steps-list">
       {(p.cash > 0 || money.pay > 0 || !paid) && <Step n={++n} title={p.cash ? 'Pago' : money.deposit ? 'Garantía y comisión' : 'Comisión'} done={paid}>
         <MoneySummary m={money} />
+        {money.status === 'due' && <Backing />}
         {money.status === 'due' ? <button className="btn cta" disabled={busy || !!t.dispute} onClick={async () => { if (await ask(t.test_payments ? `Pago de prueba de ${clp(money.pay)}: no se mueve dinero real.` : `¿Pagar ${clp(money.pay)}?`, 'Pagar')) act('pay') }}>Pagar {clp(money.pay)}</button>
           : money.pay > 0 && <p><Icon n="lock" s={15} /> Tu pago quedó retenido por Gms4All.</p>}
         {!paid && money.status !== 'due' && <p>Esperando el pago de {name}. No entregues nada todavía.</p>}

@@ -11,7 +11,7 @@ const CARDS: Card[] = [
   { icon: 'search', title: 'Que te encuentren', tips: ['Elige el juego del catálogo, así calza con las listas de deseos.', 'Los niveles de publicación pagados aparecen en los carruseles del inicio.', 'Con Premium, al publicar avisas a quienes lo tienen en su lista.'], to: ['/premium', 'Ver Premium'] },
   { icon: 'heart', title: 'Tu lista trabaja por ti', tips: ['Anota juegos, consolas y accesorios que buscas.', 'Usa “★ Difíciles” para lo exclusivo.', 'En “Para ti” ves quién tiene lo tuyo y quién busca lo que ofreces.'], to: ['/lista', 'Armar mi lista'] },
   { icon: 'shelf', title: 'Negocia bien', tips: ['Mira la balanza: muestra si el cambio es parejo.', 'Usa “Pedir más” para sumar otro juego o dinero.', 'Responde pronto y deja todo conversado en el trato.'], to: ['/tratos', 'Mis tratos'] },
-  { icon: 'user', title: 'Cuídate', tips: ['Paga solo dentro de la app: así el dinero queda retenido.', 'Fotografía el paquete antes de enviarlo y guarda el comprobante.', 'Marca “Lo recibí” solo cuando lo tengas en la mano. Tienes 3 días hábiles para reclamar.'], to: ['/ayuda', 'Necesito ayuda'] },
+  { icon: 'user', title: 'Cuídate', tips: ['Paga solo dentro de la app: así el dinero queda retenido.', 'Fotografía el paquete antes de enviarlo y guarda el comprobante.', 'Marca “Lo recibí” solo cuando lo tengas en la mano. Tienes 3 días hábiles para reclamar.'], to: ['/respaldo', 'Cómo te respaldamos'] },
 ]
 
 export function GuidePage() {

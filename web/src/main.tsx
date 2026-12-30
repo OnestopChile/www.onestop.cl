@@ -1,3 +1,4 @@
+import { BackingPage } from './pages/Backing.tsx'
 import { GuidePage } from './pages/Guide.tsx'
 import { WishlistPage } from './pages/Wishlist.tsx'
 import { PremiumPage } from './pages/Premium.tsx'
@@ -87,6 +88,7 @@ function Screens() {
       <Route path="entrar" element={<Login />} />
       <Route path="avisos" element={<AlertsPage />} />
       <Route path="guia" element={<GuidePage />} />
+      <Route path="respaldo" element={<BackingPage />} />
       <Route element={<Private />}>
         <Route path="publicar" element={<Publish />} />
         <Route path="p/:id/editar" element={<Publish />} />

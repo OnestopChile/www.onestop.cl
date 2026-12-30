@@ -95,7 +95,7 @@ export function createApp(db: Db, opt: Options) {
   }
 
   const profile = (uid: number) => {
-    const u = db.get('SELECT id, name, region, comuna, bio, created_at FROM users WHERE id = ?', uid)
+    const u = db.get('SELECT id, name, region, comuna, bio, created_at, phone <> \'\' AS verified FROM users WHERE id = ?', uid)
     if (!u) throw new ApiError(404, 'Usuario no encontrado')
     const r = db.get('SELECT count(*) AS n, avg(stars) AS stars FROM ratings WHERE to_id = ?', uid)!
     return {
@@ -296,6 +296,8 @@ export function createApp(db: Db, opt: Options) {
 
   // ----- Comisiones y apariencia -----
   app.get('/api/rates', c => c.json(getRates(db)))
+  // Lo que la página de respaldo puede prometer depende de lo que esté activado.
+  app.get('/api/backing', c => c.json({ review: admins.getSettings(db).review }))
   // Valor de mercado de lo que se está poniendo sobre la mesa al armar una oferta.
   app.get('/api/values', c => {
     auth(c)

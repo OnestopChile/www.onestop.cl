@@ -6,7 +6,7 @@ import { DEFAULT_RATES, IS_APP, IS_EMBED, net, type Listing, type Platform, type
 const now = Date.now()
 const platforms = [['ps2', 'PlayStation 2', 'PS2', '#20359b', 'sobremesa', 2000], ['switch', 'Nintendo Switch', 'Switch', '#d81f26', 'híbrida', 2017], ['n64', 'Nintendo 64', 'N64', '#22722f', 'sobremesa', 1996], ['ps5', 'PlayStation 5', 'PS5', '#1f5fd0', 'sobremesa', 2020], ['gba', 'Game Boy Advance', 'GBA', '#4b3f91', 'portátil', 2001]]
   .map(([id, name, short, color, type, year]) => ({ id, name, short, color, type, year, maker: '', models: [], alias: '', games: 0 }) as unknown as Platform)
-const person = (id: number, name: string) => ({ id, name, region: 'Valparaíso', comuna: 'Viña del Mar', bio: '', created_at: now, rating: 5, ratings: 8, completed: 8, wishes: [] })
+const person = (id: number, name: string) => ({ id, name, region: 'Valparaíso', comuna: 'Viña del Mar', bio: '', created_at: now, rating: 5, ratings: 8, completed: 8, wishes: [], verified: 1 })
 const listing = (id: number, user_id: number, platform: string, title: string, price: number | null, o: Partial<Listing> = {}): Listing => ({
   id, user_id, platform, title, price, kind: 'game', game_id: null, condition: 'bueno', completeness: 'completo', description: '', wants: '', accepts_trade: true, accepts_money: !!price, plan: 'snake', delivery: 'vendedor', photos: [],
   status: 'active', created_at: now, year: null, user_name: 'Nico', region: 'Valparaíso', comuna: 'Viña del Mar', i_want: false, they_want: null, premium: false, ...o })
@@ -22,7 +22,7 @@ function answer(path: string): unknown {
   if (path === '/api/look') return { fondos: {}, level: null, slides: null }
   if (path.startsWith('/api/wishes')) return []
   if (path === '/api/platforms') return platforms
-  if (path.startsWith('/api/listings?')) return path.includes('featured=') ? [] : items
+  if (path === '/api/listings' || path.startsWith('/api/listings?')) return path.includes('featured=') ? [] : items
   if (path === '/api/rates') return DEFAULT_RATES
   if (path.startsWith('/api/listings/')) return { ...items[0], owner: person(2, 'Nico'), open_trade: null }
   return path === '/api/trades/2' ? accepted : trade

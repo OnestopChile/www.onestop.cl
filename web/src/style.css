@@ -139,7 +139,7 @@ dialog { border: 0; border-radius: 22px; background: var(--card); color: var(--i
 .ads h2 { font-size: .95rem; margin-bottom: 6px } .ads ul { display: flex; gap: 10px; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; padding-bottom: 2px } .ads ul::-webkit-scrollbar { display: none }
 .ads li { flex: 0 0 min(78%, 230px); scroll-snap-align: start; min-width: 0 } .ads a { position: relative; display: flex; align-items: center; gap: 10px; height: 100%; padding: 8px 10px 8px 8px; text-decoration: none; background: var(--card); border: 1px solid var(--line); border-radius: 14px }
 .ads a > span:last-of-type { min-width: 0; flex: 1 } .ads b { display: block; font-weight: 650; font-size: .86rem; line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis } .ads small { display: block; color: var(--mute) } .ads .price { color: var(--ink) }
-.ads .premium a { border-color: #ffc13b; box-shadow: 0 0 14px #ffc13b40 } .ads i { position: absolute; right: 8px; bottom: 5px; font-style: normal; font-size: .62rem; font-weight: 800; text-transform: uppercase; color: #06070d; background: #ffc13b; border-radius: 6px; padding: 1px 6px }
+.ads .premium a { border-color: #ffc13b; box-shadow: 0 0 14px #ffc13b40 } .ads i { position: absolute; right: 8px; bottom: 5px; font-style: normal; font-size: .62rem; font-weight: 800; color: #06070d; background: #ffc13b; border-radius: 6px; padding: 1px 6px }
 
 /* Niveles y comisión */
 .plans { display: grid; gap: 8px; margin-bottom: 8px } .form .plans label { display: flex; gap: 12px; align-items: center; padding: 12px 14px; border-radius: 14px; border: 1.5px solid var(--line); background: var(--card); font-weight: 400 } .form .plans label.on { border-color: var(--tag); box-shadow: 0 0 14px color-mix(in srgb, var(--tag) 35%, transparent) }
@@ -225,7 +225,7 @@ dialog { border-radius: 28px; border: 1px solid var(--edge) } dialog[open] { ani
 /* Movimiento */
 :where(.btn, .item, .chip, .tabs button, .families button, .ads a, .banner .hero, .top nav a, .icon, .plans label) { transition-property: transform, background-color, color, box-shadow; transition-duration: .22s; transition-timing-function: var(--spring) }
 :is(.btn:not(:disabled), .item, .chip, .tabs button, .families button, .ads a, .top nav a, .icon):active { transform: scale(.95) }
-main > * { animation: enter .38s var(--ease) backwards } main > :nth-child(2) { animation-delay: .03s } main > :nth-child(3) { animation-delay: .06s } main > :nth-child(n+4) { animation-delay: .09s }
+main > * { animation: enter .26s var(--ease) backwards }
 @keyframes enter { from { opacity: 0; transform: translateY(10px) } } @keyframes pop { from { opacity: 0; transform: scale(.92) } } @keyframes drop { from { opacity: 0; transform: translateY(-24px) scale(.96) } }
 .loading { display: grid; gap: 8px; padding: 12px 0 } .loading i { height: 66px; border-radius: 18px; background: linear-gradient(100deg, var(--soft) 30%, color-mix(in srgb, var(--ink) 10%, var(--soft)) 50%, var(--soft) 70%) 0 0 / 300% 100%; animation: shine 1.2s linear infinite }
 @keyframes shine { from { background-position: 100% 0 } to { background-position: 0 0 } }
@@ -275,3 +275,41 @@ main > * { animation: enter .38s var(--ease) backwards } main > :nth-child(2) { 
 :where(input:not([type=checkbox], [type=radio], [type=file])), select, textarea { box-shadow: inset 0 2px 6px #00000033, 0 1px 0 #ffffff14 }
 .tip { background-image: linear-gradient(180deg, #fff, #eef1fb); box-shadow: inset 0 1px 0 #fff, 0 16px 44px #00000066 } .spot { background-image: var(--shine) }
 .btn:disabled { box-shadow: none }
+
+/* ── Vitrina de carátulas ── */
+.wall { display: grid; grid-template-columns: repeat(auto-fill, minmax(102px, 1fr)); gap: 16px 10px }
+@media (min-width: 721px) { .wall { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 20px 16px } }
+.wall li { min-width: 0 }
+.tile { --spine: #a77bff; display: block; text-decoration: none; transition: transform .3s var(--spring) } .tile.sony { --spine: #3d8bff } .tile.microsoft { --spine: #35d04f } .tile.nintendo { --spine: #ff3b4e }
+.tile:active { transform: scale(.95) }
+.case { position: relative; display: block; aspect-ratio: 4 / 5; border-radius: 6px 14px 14px 6px; overflow: hidden; background: var(--soft); border-left: 5px solid var(--spine); box-shadow: 0 10px 20px #00000059, 0 0 0 1px var(--edge) }
+.case .cover { position: absolute; inset: 0; width: 100%; height: 100%; border-radius: 0; box-shadow: none }
+/* El reflejo del plástico, que cruza la carátula al tocarla. */
+.case::after { content: ''; position: absolute; inset: 0; pointer-events: none; background: linear-gradient(115deg, #ffffff00 20%, #ffffff47 34%, #ffffff0d 46%, #ffffff00 60%) 0 0 / 220% 100%, linear-gradient(180deg, #ffffff38, #ffffff00 22%); box-shadow: inset 0 1px 0 #ffffff66; transition: background-position .6s var(--ease) }
+.tile:active .case::after { background-position: -120% 0, 0 0 } @media (hover: hover) { .tile:hover { transform: translateY(-4px) } .tile:hover .case::after { background-position: -120% 0, 0 0 } }
+.case .tag, .case .want { position: absolute; z-index: 1; border-radius: 9px; background: #06070dc7; color: #fff; font-size: .68rem; font-weight: 750; padding: 1px 7px }
+.case .tag { left: 6px; bottom: 6px } .case .want { right: 6px; top: 6px; color: #ff5c7a; display: flex; padding: 5px } .case .want path { fill: currentColor }
+.tile > b { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; margin-top: 8px; font-size: .84rem; font-weight: 650; line-height: 1.22; overflow-wrap: anywhere }
+.tile > small { display: block; color: var(--mute); font-size: .76rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis } .tile .price { color: var(--ink); font-size: .84rem }
+.shelfhead { display: flex; align-items: center; justify-content: space-between; margin-top: 22px !important } .shelfhead h2 { font-size: 1.25rem; font-weight: 800; font-stretch: 108% }
+main > .wall + .ads, main > .items + .ads { margin-top: 24px }
+
+/* ── Respaldo ── */
+.backing { display: flex; gap: 12px; align-items: center; padding: 12px 14px; border-radius: 20px; text-decoration: none; border: 1px solid color-mix(in srgb, var(--good) 38%, transparent); background: var(--shine-soft), color-mix(in srgb, var(--good) 10%, var(--card)); box-shadow: var(--rim-soft); transition: transform .22s var(--spring) }
+.backing:active { transform: scale(.98) } .backing > span:first-child { flex: none; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 14px; color: #052a19; background: var(--shine), var(--good) }
+:root[data-look=light] .backing > span:first-child { color: #fff } .backing b { display: block; line-height: 1.25 } .backing small { display: block; color: var(--mute); line-height: 1.35 }
+.deal-steps .backing, .steps-list .backing { width: 100% }
+.proofs { display: flex; flex-wrap: wrap; gap: 10px; align-items: center } .ok-pill { display: inline-flex; gap: 5px; align-items: center; font-size: .82rem; font-weight: 700; color: var(--good); padding: 3px 10px; border-radius: 12px; background: color-mix(in srgb, var(--good) 13%, transparent) }
+.seller { display: grid; gap: 8px; padding-top: 12px; border-top: 1px solid var(--line) } .who-sells { display: flex; gap: 12px; align-items: center; text-decoration: none } .who-sells small { display: block; color: var(--mute) }
+.avatar { display: grid; place-items: center; width: 46px; height: 46px; border-radius: 50%; font-weight: 850; font-size: 1.2rem; color: var(--on-tag); background: var(--shine), var(--tag); box-shadow: var(--rim) }
+.related { padding-top: 14px } .related h2 { margin-bottom: 10px }
+.promises { display: grid; gap: 6px } .promises li { display: flex; gap: 8px; align-items: center; font-size: .9rem } .promises svg { color: var(--good); flex: none }
+.respaldo { max-width: 520px; margin-inline: auto } .respaldo > * + * { margin-top: 18px } .respaldo header { display: grid; justify-items: center; gap: 12px; text-align: center } .respaldo header > span { display: grid; place-items: center; width: 84px; height: 84px; border-radius: 28px; color: #052a19; background: var(--shine), var(--good); box-shadow: var(--rim), 0 10px 30px color-mix(in srgb, var(--good) 40%, transparent) }
+.respaldo ol { list-style: none; counter-reset: paso; display: grid } .respaldo ol li { counter-increment: paso; position: relative; padding: 0 0 18px 48px } .respaldo ol li::before { content: counter(paso); position: absolute; left: 0; top: 0; width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; font-weight: 800; color: #052a19; background: var(--shine), var(--good) } .respaldo ol li:not(:last-child)::after { content: ''; position: absolute; left: 15px; top: 36px; bottom: 4px; width: 2px; background: color-mix(in srgb, var(--good) 35%, transparent) } .respaldo li p { color: var(--mute) }
+.shelf label { padding-inline: 10px; border-radius: 18px } .shelf li { border-radius: 18px; border-bottom: 0 } .shelf { display: grid; gap: 8px }
+
+.tile .swaps { display: inline-flex; vertical-align: -2px; margin-left: 5px; color: var(--tag) }
+.backing.slim { padding: 5px 12px 5px 6px; gap: 8px; border-radius: 18px; font-size: .84rem } .backing.slim > span:first-child { width: 26px; height: 26px; border-radius: 10px }
+.banner .hero { min-height: clamp(140px, 36vw, 250px); padding: 14px 16px } .banner b { font-size: clamp(1.15rem, 5vw, 1.9rem) } .dots button { height: 16px }
+.families button { min-height: 36px } .shelfhead { margin-top: 14px !important } .shelfhead .icon { height: 36px }
+main:has(.banner) > * + * { margin-top: 10px }

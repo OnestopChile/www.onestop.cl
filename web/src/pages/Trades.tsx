@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { CONDITION, DEFAULT_RATES, HttpError, STATUS, ago, api, clp, place, useApi, useRemoteChange, useSession, type Listing, type Profile, type Rates, type Trade, type TradeRow } from '../lib.ts'
-import { Choice, Cover, Empty, Err, Icon, MoneySummary, Loading, Table, ask } from '../ui.tsx'
+import { Backing, Choice, Cover, Empty, Err, Icon, MoneySummary, Loading, Table, ask } from '../ui.tsx'
 import { Deal, Freight } from './Deal.tsx'
 import { Money } from './Publish.tsx'
 
@@ -55,6 +55,7 @@ function Builder({ mine, theirs, other, initial, locked, noItems, needItems, sub
       {needItems && <p className="muted small">{other} busca cambios: el dinero solo puede acompañar a un juego o consola.</p>}</section>
     <label>Mensaje (opcional)<textarea rows={2} maxLength={600} value={o.message} onChange={e => set({ ...o, message: e.target.value })} placeholder="Está impecable, lo jugué una vez…" /></label>
     <Err>{error}</Err>
+    <Backing text="Enviar la oferta no te cobra nada" sub="Se paga solo si ambas partes aceptan, y el dinero queda retenido." />
     <button className="btn cta" disabled={busy}>{submit}</button>
   </form>
 }

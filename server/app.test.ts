@@ -740,3 +740,16 @@ test('valores para la mesa: solo con sesión y solo de publicaciones disponibles
   await beto('POST', `/api/listings/${b}/status`, { status: 'removed' })
   assert.equal((await ana('GET', `/api/values?ids=${b}`)).data.length, 0)
 })
+
+test('respaldo: solo promete la revisión si está activada y marca el teléfono verificado', async () => {
+  const { db, users: [ana, jefa] } = await setup('ana', 'jefa')
+  db.run(`UPDATE users SET admin = 1 WHERE email = 'jefa@x.cl'`)
+  await jefa('PUT', '/api/admin/settings', { review: true })
+  assert.equal((await ana('GET', '/api/backing')).data.review, true)
+  await jefa('PUT', '/api/admin/settings', { review: false })
+  assert.equal((await ana('GET', '/api/backing')).data.review, false)
+  const me = (await ana('GET', '/api/me')).data.user
+  assert.equal(me.verified, 1)
+  db.run(`UPDATE users SET phone = '' WHERE id = ?`, me.id)
+  assert.equal((await jefa('GET', `/api/users/${me.id}`)).data.verified, 0)
+})

@@ -10,6 +10,7 @@ const PATHS = {
   bell: 'M6 16V10a6 6 0 0 1 12 0v6l2 2H4ZM10 21h4',
   lock: 'M6 11h12v9H6ZM9 11V8a3 3 0 0 1 6 0v3',
   sliders: 'M4 7h9M19 7h1M4 17h1M11 17h9M16 4.500a2.500 2.500 0 1 0 0 5 2.500 2.500 0 0 0 0-5ZM8 14.500a2.500 2.500 0 1 0 0 5 2.500 2.500 0 0 0 0-5Z',
+  shield: 'M12 3l8 3v6c0 5-3.5 8-8 9-4.500-1-8-4-8-9V6ZM8.500 12l2.500 2.500 4.500-5', grid: 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z', list: 'M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01',
   help: 'M9.5 9a2.6 2.6 0 1 1 3.8 2.3c-.9.5-1.3 1.1-1.3 2.2M12 17.2v.1M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18Z', check: 'M4 12.500l5 5L20 6.5', x: 'M6 6l12 12M18 6L6 18', back: 'M15 5l-7 7 7 7', heart: 'M12 20S4 15 4 9.500A4.5 4.5 0 0 1 12 7a4.5 4.5 0 0 1 8 2.500C20 15 12 20 12 20Z', camera: 'M4 8h4l1.5-2.500h5L16 8h4v11H4zM12 10.500a3 3 0 1 0 0 6 3 3 0 0 0 0-6Z',
 }
 export const Icon = ({ n, s = 22 }: { n: keyof typeof PATHS; s?: number }) =>
@@ -132,4 +133,19 @@ export function Table({ p, me, other, values, link = true, compact }: { p: Pick<
     </div>}
     {!compact && p.items.some(i => worth(i.id)?.source === 'declarado') && <p className="muted small">* Sin referencia de mercado: es el valor que declaró su dueño.</p>}
   </div>
+}
+
+/** Lo que protege un trato, dicho donde se toma la decisión. */
+export function Backing({ text = 'Tu trato tiene respaldo', sub = 'Pago retenido hasta que confirmes y 3 días hábiles para reclamar.', slim }: { text?: string; sub?: string; slim?: boolean }) {
+  return <Link to="/respaldo" className={`backing ${slim ? 'slim' : ''}`}><span><Icon n="shield" s={slim ? 16 : 24} /></span><span><b>{text}</b>{!slim && <small>{sub}</small>}</span></Link>
+}
+/** Vitrina: cada publicación como una carátula, con el lomo del color de su fabricante. */
+export function Tile({ l, first }: { l: Listing; first?: boolean }) {
+  const loc = useLocation(), p = useSession().platform(l.platform)
+  const hint = l.i_want ? 'Está en tu lista' : l.they_want ? `Busca tu ${l.they_want}` : ''
+  return <li><Link to={`/p/${l.id}`} state={{ bg: loc.state?.bg ?? loc }} className={`tile ${p.maker.toLowerCase()}`} data-tour={first ? 'juego' : undefined}>
+    <span className="case"><Cover l={l} />{hint && <span className="want" title={hint}><Icon n="heart" s={14} /><span className="sr">{hint}</span></span>}<span className="tag">{p.short}</span></span>
+    <b>{l.kind === 'console' ? p.name : l.title}</b>
+    <small>{l.price && l.accepts_money ? <><Price n={l.price} />{l.accepts_trade && <span className="swaps" title="También por cambio"><Icon n="swap" s={13} /><span className="sr"> o cambio</span></span>}</> : 'Cambio'}</small>
+  </Link></li>
 }

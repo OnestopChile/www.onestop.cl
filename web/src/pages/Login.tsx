@@ -2,7 +2,7 @@ import { useState, type FormEvent } from 'react'
 import { Navigate, useSearchParams } from 'react-router-dom'
 import { REGIONS, api, useSession, type HttpError } from '../lib.ts'
 import { askPermission } from '../notices.ts'
-import { Err } from '../ui.tsx'
+import { Err, Icon } from '../ui.tsx'
 
 export function Login() {
   const { me } = useSession()
@@ -35,6 +35,7 @@ export function Account({ start }: { start: 'login' | 'register' }) {
   </form>}
   <form className="form narrow" onSubmit={submit} hidden={!!sent}>
     <h1>{reg ? 'Crea tu cuenta' : 'Entra a tu cuenta'}</h1>
+    {reg && <ul className="promises">{['Cuentas con teléfono verificado', 'Tu pago queda retenido hasta que confirmes', 'Soporte directo dentro de la app'].map(t => <li key={t}><Icon n="shield" s={18} />{t}</li>)}</ul>}
     {reg && <label>Nombre o apodo<input name="name" required minLength={2} maxLength={40} autoComplete="nickname" /></label>}
     <label>Correo<input name="email" type="email" required autoComplete="email" /></label>
     {reg && <label>Teléfono de contacto<input name="phone" type="tel" required autoComplete="tel" maxLength={30} placeholder="+56 9 1234 5678" /></label>}
