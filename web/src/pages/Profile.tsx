@@ -4,10 +4,11 @@ import { Link, useParams } from 'react-router-dom'
 import { REGIONS, TourCtx, ago, api, deals, place, useApi, useRemoteChange, useSession, type Listing, type Profile, type Wish } from '../lib.ts'
 import { Empty, Err, Icon, Items, Loading, Stars } from '../ui.tsx'
 
+export const wishName = (w: Wish) => [w.title, w.detail].filter(Boolean).join(' · ') || 'La consola'
 export function Wishes({ list, onRemove }: { list: Wish[]; onRemove?: (w: Wish) => void }) {
   const { platform } = useSession()
-  return <ul className="wishes">{list.map(w => { const p = platform(w.platform); return <li key={w.id}><small>{p.short}</small><span>{w.title ?? 'La consola'}</span>
-    {onRemove && <button aria-label={`Quitar ${w.title ?? p.name}`} onClick={() => onRemove(w)}><Icon n="x" s={14} /></button>}</li> })}</ul>
+  return <ul className="wishes">{list.map(w => { const p = platform(w.platform); return <li key={w.id}><small>{p.short}</small><span>{w.rare ? '★ ' : ''}{wishName(w)}</span>
+    {onRemove && <button aria-label={`Quitar ${wishName(w)}`} onClick={() => onRemove(w)}><Icon n="x" s={14} /></button>}</li> })}</ul>
 }
 type Full = Profile & { listings: Listing[]; reviews: { stars: number; comment: string; created_at: number; name: string }[] }
 const Reviews = ({ list }: { list: Full['reviews'] }) => list.length ? <section><h2>Calificaciones</h2>{list.map((r, i) =>
@@ -39,9 +40,9 @@ export function MyProfile() {
     <p><Stars n={me.rating} count={me.ratings} /> · <span className="small">{deals(me.completed)}</span></p>
     <p><Link className="btn ghost" to="/premium">{me.premium_until > Date.now() ? 'Premium activo' : 'Hazte Premium'}</Link></p>
     <section><h2>Publicado</h2>{!data ? <Loading /> : data.listings.length ? <Items items={data.listings} /> : <p className="muted">Todavía nada. <Link to="/publicar">Publica tu primer juego</Link></p>}</section>
-    <section><h2>Lo que busco</h2>
+    <section><h2>Mi lista de deseos</h2>
       <Wishes list={me.wishes} onRemove={async w => { await api(`/wishes/${w.id}`, 'DELETE').catch(e => setError(e.message)); refresh() }} />
-      <Link className="link" to="/catalogo">Agregar</Link></section>
+      <Link className="btn ghost" to="/lista">Crear mi lista de deseos</Link></section>
     <details><summary>Mis gustos y datos</summary><form className="form" onSubmit={save} onChange={() => setSaved(false)}>
       <label>Tus gustos<textarea name="bio" rows={4} maxLength={800} defaultValue={me.bio} placeholder="Me gustan los RPG japoneses y los juegos de pelea. No juego deportes." /></label>
       <label>Nombre o apodo<input name="name" required minLength={2} maxLength={40} defaultValue={me.name} /></label>

@@ -1,3 +1,4 @@
+import { WishlistPage } from './pages/Wishlist.tsx'
 import { PremiumPage } from './pages/Premium.tsx'
 import '@fontsource-variable/archivo/wdth.css'
 import './style.css'
@@ -22,7 +23,7 @@ import { MyProfile, UserPage } from './pages/Profile.tsx'
 import { Publish } from './pages/Publish.tsx'
 import { CounterPage, OfferPage, TradePage, TradesPage } from './pages/Trades.tsx'
 
-type Latest = { id: number; trade_id: number | null; ticket_id?: number | null; title: string; body: string }
+type Latest = { id: number; trade_id: number | null; ticket_id?: number | null; listing_id?: number | null; title: string; body: string }
 const UNKNOWN: Platform = { id: '', name: 'Consola', short: '?', maker: '', year: 0, type: '', color: '#444', models: [], alias: '', games: 0 }
 
 // En el ambiente de prueba, el marco ancho abre directamente el panel.
@@ -61,7 +62,7 @@ function App({ onTourEnd }: { onTourEnd?: () => void }) {
   // En la app instalada lo primero, después del tutorial, es crear la cuenta.
   const gate = IS_APP && !s.me && !onTourEnd
   return <SessionCtx value={{ ...s, refresh, platforms, platform: id => byId.get(id) ?? UNKNOWN }}>
-    <Router>{gate ? <Welcome /> : <><Screens />{toast && <Link className="toast" to={toast.ticket_id ? `/ayuda/${toast.ticket_id}` : toast.trade_id ? `/tratos/${toast.trade_id}` : '/avisos'} onClick={() => setToast(null)} role="status"><Icon n="bell" s={20} /><span><b>{toast.title}</b>{toast.body && <small>{toast.body}</small>}</span></Link>}</>}{onTourEnd && <Guide onEnd={onTourEnd} />}</Router>
+    <Router>{gate ? <Welcome /> : <><Screens />{toast && <Link className="toast" to={toast.ticket_id ? `/ayuda/${toast.ticket_id}` : toast.trade_id ? `/tratos/${toast.trade_id}` : toast.listing_id ? `/p/${toast.listing_id}` : '/avisos'} onClick={() => setToast(null)} role="status"><Icon n="bell" s={20} /><span><b>{toast.title}</b>{toast.body && <small>{toast.body}</small>}</span></Link>}</>}{onTourEnd && <Guide onEnd={onTourEnd} />}</Router>
   </SessionCtx>
 }
 function Welcome() {
@@ -94,6 +95,7 @@ function Screens() {
         <Route path="perfil" element={<MyProfile />} />
         <Route path="admin" element={<AdminPage />} />
         <Route path="premium" element={<PremiumPage />} />
+        <Route path="lista" element={<WishlistPage />} />
         <Route path="ayuda" element={<HelpPage />} />
         <Route path="ayuda/:id" element={<TicketPage />} />
       </Route>

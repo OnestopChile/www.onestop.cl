@@ -22,7 +22,7 @@ export function ListingPage() {
       <h1>{l.title}</h1>
       <p className="muted">{l.kind !== 'console' && `${p.name} · `}{CONDITION[l.condition]} · {COMPLETE[l.kind][l.completeness]}</p>
       <Terms l={l} />
-      {!l.accepts_money && !!l.price && <p className="muted small">Valor de referencia: {clp(l.price)}</p>}
+      {mine && !l.accepts_money && !!l.price && <p className="muted small">Tu precio de referencia, para calcular comisiones: {clp(l.price)}</p>}
       {l.market && <p className="small">Valor de mercado: <b>{clp(l.market.value)}</b> <span className="muted">· {SOURCE[l.market.source]}</span></p>}
       <p className="muted small">{mine ? DELIVERY[l.delivery].own : `${l.user_name} ${DELIVERY[l.delivery].other}`}</p>
       {(l.i_want || l.they_want) && <p className="hit"><Icon n="heart" s={16} />{l.i_want ? 'Está en tu lista' : `${l.user_name} busca tu ${l.they_want}`}</p>}

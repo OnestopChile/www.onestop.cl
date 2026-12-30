@@ -1,3 +1,5 @@
+import { attach } from './store.ts'
+import { DatabaseSync } from 'node:sqlite'
 import assert from 'node:assert/strict'
 import { mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -662,7 +664,7 @@ test('Premium: límite de publicaciones, aviso de deseos y reembolso de envío c
   await beto('POST', '/api/premium')
   assert.equal((await ana('POST', '/api/premium')).status, 200)
   assert.equal((await ana('POST', '/api/listings', extra)).status, 200)
-  assert.ok(db.get(`SELECT 1 FROM notifications WHERE title LIKE 'Publicaron algo%'`))
+  assert.ok(db.get(`SELECT 1 FROM notifications WHERE title LIKE 'Publicaron algo%' AND listing_id IS NOT NULL`))
   const id = (await beto('POST', '/api/trades', { listing_id: l, items: [l], cash: 10000, cash_from: 'me' })).data.id
   await ana('POST', `/api/trades/${id}/accept`, { proposal_id: (await ana('GET', `/api/trades/${id}`)).data.proposals[0].id })
   await beto('POST', `/api/trades/${id}/pay`)
@@ -676,4 +678,41 @@ test('Premium: límite de publicaciones, aviso de deseos y reembolso de envío c
   const req = (await jefa('GET', '/api/admin')).data.premium.requests[0]
   assert.equal((await ana('POST', `/api/admin/reimbursements/${req.id}`, { action: 'aprobar' })).status, 403)
   assert.equal((await jefa('POST', `/api/admin/reimbursements/${req.id}`, { action: 'aprobar' })).data.premium.requests[0].status, 'pagado')
+})
+
+test('lista de deseos: accesorios y búsquedas raras; avisa según quién es Premium', async () => {
+  const { db, users: [ana, beto, caro] } = await setup('ana', 'beto', 'caro')
+  const wish = (u: typeof ana, b: object) => u('POST', '/api/wishes', b)
+  assert.equal((await wish(beto, { kind: 'accessory', platform: 'ps5', detail: 'Control' })).status, 200)
+  assert.equal((await wish(beto, { kind: 'game', platform: 'snes', detail: 'Chrono Trigger', rare: true })).status, 200)
+  assert.equal((await wish(beto, { kind: 'console', platform: 'ps5', rare: true })).status, 400)
+  assert.equal((await wish(caro, { kind: 'accessory', platform: 'ps5', detail: 'Control' })).status, 200)
+  assert.equal((await ana('GET', '/api/wishes/rare')).data[0].detail, 'Chrono Trigger')
+  assert.equal((await caro('POST', '/api/premium')).status, 200)
+  const item = { condition: 'bueno', completeness: 'completo', accepts_trade: true, accepts_money: false, price: 20000 }
+  const alerts = () => db.all(`SELECT u.name, n.listing_id FROM notifications n JOIN users u ON u.id = n.user_id WHERE n.listing_id IS NOT NULL ORDER BY n.id`).map(n => `${n.name}:${n.listing_id}`)
+  // Quien publica no es Premium: el aviso llega solo a quien sí lo es
+  const first = (await ana('POST', '/api/listings', { ...item, kind: 'accessory', platform: 'ps5', category: 'Control', title: 'DualSense' })).data.id
+  assert.deepEqual(alerts(), [`caro:${first}`])
+  // Quien publica es Premium: llega a todas las personas con eso en su lista
+  await ana('POST', '/api/premium')
+  const second = (await ana('POST', '/api/listings', { ...item, kind: 'game', platform: 'snes', title: 'Chrono Trigger' })).data.id
+  assert.deepEqual(alerts().slice(1), [`beto:${second}`])
+  assert.equal((await beto('GET', `/api/listings/${second}`)).data.i_want, true)
+  // Sin precio de referencia no se publica, aunque sea solo para cambio
+  assert.equal((await ana('POST', '/api/listings', { ...item, price: null, kind: 'game', platform: 'snes', title: 'Otro juego' })).status, 400)
+})
+
+test('una base anterior conserva su lista de deseos al actualizarse', () => {
+  const raw = new DatabaseSync(':memory:')
+  attach(raw as any)
+  // Deja la tabla como era antes y vuelve a abrir la base
+  raw.exec(`DROP TABLE wishes;
+    CREATE TABLE wishes (id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id), kind TEXT NOT NULL CHECK (kind IN ('game','console')), platform TEXT NOT NULL, game_id TEXT, created_at INTEGER NOT NULL);
+    CREATE UNIQUE INDEX wishes_once ON wishes(user_id, kind, platform, IFNULL(game_id, ''));
+    INSERT INTO users (id, email, password, name, region, comuna, created_at) VALUES (1, 'a@x.cl', 'x', 'Ana', 'r', 'c', 1);
+    INSERT INTO wishes VALUES (1, 1, 'console', 'ps2', NULL, 5);`)
+  const db = attach(raw as any)
+  assert.equal(db.get('SELECT platform, rare FROM wishes')!.platform, 'ps2')
+  db.run(`INSERT INTO wishes (user_id, kind, platform, detail, created_at) VALUES (1, 'accessory', 'ps2', 'Control', 6)`)
 })

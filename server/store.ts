@@ -20,9 +20,10 @@ CREATE TABLE IF NOT EXISTS sessions (
   token_hash TEXT PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, expires_at INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS wishes (
   id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-  kind TEXT NOT NULL CHECK (kind IN ('game','console')), platform TEXT NOT NULL, game_id TEXT REFERENCES games(id),
+  kind TEXT NOT NULL CHECK (kind IN ('game','console','accessory')), platform TEXT NOT NULL, game_id TEXT REFERENCES games(id),
+  -- Lo escrito a mano (o el tipo de accesorio), su forma de búsqueda y si es algo muy difícil de encontrar.
+  detail TEXT NOT NULL DEFAULT '', norm TEXT NOT NULL DEFAULT '', rare INTEGER NOT NULL DEFAULT 0,
   created_at INTEGER NOT NULL);
-CREATE UNIQUE INDEX IF NOT EXISTS wishes_once ON wishes(user_id, kind, platform, IFNULL(game_id, ''));
 CREATE TABLE IF NOT EXISTS listings (
   id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   kind TEXT NOT NULL CHECK (kind IN ('game','console','accessory')), platform TEXT NOT NULL, game_id TEXT REFERENCES games(id),
@@ -100,8 +101,18 @@ export function attach(raw: RawDb) {
   raw.exec(SCHEMA)
   // Columnas agregadas después de la primera versión.
   for (const [table, column, type] of [['users', 'phone', "TEXT NOT NULL DEFAULT ''"], ['trades', 'dispute', "TEXT NOT NULL DEFAULT ''"], ['trades', 'dispute_by', 'INTEGER'],
-    ['listings', 'plan', "TEXT NOT NULL DEFAULT 'snake'"], ['listings', 'delivery', "TEXT NOT NULL DEFAULT 'vendedor'"], ['users', 'admin', 'INTEGER NOT NULL DEFAULT 0'], ['users', 'state', "TEXT NOT NULL DEFAULT 'activo'"], ['notifications', 'ticket_id', 'INTEGER'], ['deal_money', 'deposit', 'INTEGER NOT NULL DEFAULT 0'], ['deal_money', 'forfeit', 'INTEGER NOT NULL DEFAULT 0'], ['shipments', 'received_at', 'INTEGER'], ['shipments', 'photos', "TEXT NOT NULL DEFAULT '[]'"], ['shipments', 'proof', "TEXT NOT NULL DEFAULT ''"], ['shipments', 'delivered_at', 'INTEGER'], ['shipments', 'reminded_at', 'INTEGER'], ['users', 'premium_until', 'INTEGER NOT NULL DEFAULT 0']])
+    ['listings', 'plan', "TEXT NOT NULL DEFAULT 'snake'"], ['listings', 'delivery', "TEXT NOT NULL DEFAULT 'vendedor'"], ['users', 'admin', 'INTEGER NOT NULL DEFAULT 0'], ['users', 'state', "TEXT NOT NULL DEFAULT 'activo'"], ['notifications', 'ticket_id', 'INTEGER'], ['deal_money', 'deposit', 'INTEGER NOT NULL DEFAULT 0'], ['deal_money', 'forfeit', 'INTEGER NOT NULL DEFAULT 0'], ['shipments', 'received_at', 'INTEGER'], ['shipments', 'photos', "TEXT NOT NULL DEFAULT '[]'"], ['shipments', 'proof', "TEXT NOT NULL DEFAULT ''"], ['shipments', 'delivered_at', 'INTEGER'], ['shipments', 'reminded_at', 'INTEGER'], ['users', 'premium_until', 'INTEGER NOT NULL DEFAULT 0'], ['notifications', 'listing_id', 'INTEGER']])
     if (!raw.prepare(`SELECT 1 FROM pragma_table_info('${table}') WHERE name = '${column}'`).get()) raw.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${type}`)
+  // La lista de deseos admite ahora accesorios y búsquedas escritas: una base anterior se rehace conservando lo guardado.
+  if (!raw.prepare(`SELECT 1 FROM pragma_table_info('wishes') WHERE name = 'rare'`).get()) raw.exec(`BEGIN;
+    CREATE TABLE wishes_new (id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      kind TEXT NOT NULL CHECK (kind IN ('game','console','accessory')), platform TEXT NOT NULL, game_id TEXT REFERENCES games(id),
+      detail TEXT NOT NULL DEFAULT '', norm TEXT NOT NULL DEFAULT '', rare INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL);
+    INSERT INTO wishes_new (id, user_id, kind, platform, game_id, created_at) SELECT id, user_id, kind, platform, game_id, created_at FROM wishes;
+    DROP TABLE wishes;
+    ALTER TABLE wishes_new RENAME TO wishes;
+    COMMIT;`)
+  raw.exec(`DROP INDEX IF EXISTS wishes_once; CREATE UNIQUE INDEX IF NOT EXISTS wishes_unique ON wishes(user_id, kind, platform, IFNULL(game_id, ''), detail, rare);`)
   let depth = 0
   return {
     raw,

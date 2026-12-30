@@ -95,7 +95,8 @@ Series posteriores a 2023 dependen de la lista manual; muchos juegos retro no ti
 - **Correo y WhatsApp:** salen de una bandeja propia. Para enviarlos hay que definir `APP_URL`, y `RESEND_API_KEY` + `MAIL_FROM` (correo) o `WHATSAPP_TOKEN` + `WHATSAPP_PHONE_ID` + `WHATSAPP_TEMPLATE` (WhatsApp, plantilla aprobada por Meta). Sin eso quedan pendientes.
 - **Registro con código:** la cuenta se crea al escribir un código de 6 números enviado por SMS (`TWILIO_SID`, `TWILIO_TOKEN`, `TWILIO_FROM`) o correo (`RESEND_API_KEY`, `MAIL_FROM`). En producción sin ninguno, no se pueden crear cuentas.
 - **Pagos:** nada se libera sin aprobación de administración (se puede desactivar en Transacciones).
-- **Premium:** plan de 30 días con reembolso de envíos (lo aprueba administración), publicaciones sin límite, carruseles y avisos de deseos. Se edita en Panel → Premium. El cobro es solo de prueba hasta conectar una pasarela.
+- **Lista de deseos (`/lista`):** juegos, consolas, accesorios y búsquedas difíciles de encontrar.
+- **Premium:** plan de 30 días con publicaciones sin límite, carruseles y avisos de la lista de deseos (con envío gratis desactivado; se activa poniendo envíos en Panel → Premium). Se edita en Panel → Premium. El cobro es solo de prueba hasta conectar una pasarela.
 - **Tasación:** cada producto se valora con el precio de referencia (panel o PriceCharting: `PRICECHARTING_TOKEN`, `USD_CLP`; sin probar contra el servicio real), las ventas y publicaciones de al menos 3 personas, o lo declarado. La comisión de intercambio usa ese valor y queda fija al aceptar.
 - **Panel (`/admin`):** temas de soporte, usuarios, publicaciones, transacciones, comisiones, apariencia y bitácora. El mismo panel funciona en la web y en la app.
 - **Problemas informados:** el pago queda retenido; se resuelve con `node scripts/resolver.ts <trato> liberar|devolver`.

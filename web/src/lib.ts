@@ -2,7 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useRef, useState } f
 
 export type Platform = { id: string; name: string; short: string; maker: string; year: number; type: string; color: string; models: string[]; alias: string; games: number }
 export type Game = { id: string; platform: string; title: string; year: number | null }
-export type Wish = { id: number; kind: 'game' | 'console'; platform: string; game_id: string | null; title: string | null; year: number | null }
+export type Wish = { id: number; detail: string; rare: number; kind: 'game' | 'console' | 'accessory'; platform: string; game_id: string | null; title: string | null; year: number | null }
 export type Profile = { id: number; name: string; region: string; comuna: string; bio: string; created_at: number; rating: number | null; ratings: number; completed: number; wishes: Wish[] }
 export type Me = Profile & { premium_until: number; email: string; phone: string; admin: number; state: 'activo' | 'pendiente' | 'baja' }
 export type Look = { fondos: Record<string, string>; level: number | null; title1: string; title2: string }

@@ -55,7 +55,7 @@ export function Explore() {
     {!FILTERS.some(k => k !== 'kind' && params.get(k)) && <Featured kind={kind} tick={tick} />}
     <Err>{s.error}</Err>
     {s.query === null ? <Loading /> : s.items.length ? <><Items items={s.items} />{s.more && <button className="btn ghost wide" onClick={more}>Ver más</button>}</>
-      : !s.error && (params.get('match') ? <Empty title="Aún no hay calces"><p>Aquí aparece lo que buscas y quién busca lo tuyo.</p><Link className="btn" to="/catalogo">Agregar juegos a mi lista</Link></Empty>
+      : !s.error && (params.get('match') ? <Empty title="Aún no hay calces"><p>Aquí aparece lo que buscas y quién busca lo tuyo.</p><Link className="btn" to="/lista">Crear mi lista de deseos</Link></Empty>
         : query ? <Empty title="Nadie lo ha publicado todavía"><p>Agrégalo a tu lista y te avisamos en “Para ti”.</p><Link className="btn" to="/catalogo">Buscar en el catálogo</Link></Empty>
           : <Empty title="Aún no hay publicaciones"><p>Publica el primer juego.</p><Link className="btn" to="/publicar">Publicar un juego</Link></Empty>)}
   </>

@@ -67,7 +67,8 @@ export function Publish() {
       <fieldset><legend>¿Qué aceptas?</legend>
         <label className="check"><input type="checkbox" checked={d.accepts_trade} onChange={e => up({ accepts_trade: e.target.checked })} />Cambio por juegos o consolas</label>
         <label className="check"><input type="checkbox" checked={d.accepts_money} onChange={e => up({ accepts_money: e.target.checked })} />Dinero</label></fieldset>
-      <Money label={d.accepts_money ? 'Precio' : 'Valor de referencia'} value={d.price} onChange={price => up({ price })} />
+      <Money label={d.accepts_money ? 'Precio' : 'Precio de referencia (obligatorio)'} value={d.price} onChange={price => up({ price })} />
+      {!d.accepts_money && <p className="muted small">No se muestra como precio de venta: solo se usa para calcular las comisiones.</p>}
       <fieldset><legend>¿Quién se hace cargo de la entrega?</legend><div className="plans">{(Object.keys(DELIVERY) as Delivery[]).map(k =>
         <label key={k} className={d.delivery === k ? 'on' : ''}><input type="radio" name="delivery" checked={d.delivery === k} onChange={() => up({ delivery: k })} />
           <span><b>{DELIVERY[k].name}</b><small>{DELIVERY[k].own}</small></span></label>)}</div></fieldset>

@@ -11,7 +11,7 @@ export function Catalog() {
   if (!pid) return <><h1>Consolas</h1><PlatformList onPick={p => nav(`/catalogo/${p.id}`)} /></>
   const p = platforms.find(x => x.id === pid)
   if (!p) return <Empty title="Esa consola no está en el catálogo"><Link className="btn" to="/catalogo">Ver todas</Link></Empty>
-  const wish = (game: string | null) => me?.wishes.find(w => w.platform === p.id && w.game_id === game && w.kind === (game ? 'game' : 'console'))
+  const wish = (game: string | null) => me?.wishes.find(w => w.platform === p.id && w.game_id === game && w.kind === (game ? 'game' : 'console') && !w.rare && (!!game || !w.detail))
   const toggle = async (game: string | null) => {
     if (!me) return nav(`/entrar?volver=/catalogo/${p.id}`)
     setError('')

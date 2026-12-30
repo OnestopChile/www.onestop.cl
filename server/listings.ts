@@ -33,12 +33,16 @@ const COLS = `l.id, l.user_id, l.kind, l.platform, l.game_id, l.title, l.conditi
   l.accepts_trade, l.accepts_money, l.price, l.plan, l.delivery, l.photos, l.status, l.created_at, l.updated_at, g.year,
   u.name AS user_name, u.region, u.comuna, u.premium_until > unixepoch() * 1000 AS premium`
 const FROM = 'FROM listings l JOIN users u ON u.id = l.user_id LEFT JOIN games g ON g.id = l.game_id'
-// Una publicación calza con un deseo si es el mismo juego, o la misma consola.
-const FITS = `w.kind = l.kind AND w.platform = l.platform AND (l.kind = 'console' OR w.game_id = l.game_id)`
+/** Cuándo la publicación `l` es lo que pide el deseo `w`. */
+export const fits = (l: string) => `w.kind = ${l}.kind AND w.platform = ${l}.platform AND CASE
+  WHEN w.game_id IS NOT NULL THEN w.game_id = ${l}.game_id
+  WHEN w.kind = 'accessory' AND w.rare = 0 THEN ${l}.title = w.detail OR ${l}.title LIKE w.detail || ' · %'
+  WHEN w.norm <> '' THEN instr(' ' || ${l}.norm, ' ' || w.norm) > 0
+  ELSE w.kind = 'console' END`
 const matches = (me: number) => `,
-  EXISTS (SELECT 1 FROM wishes w WHERE w.user_id = ${me} AND ${FITS}) AS i_want,
-  (SELECT m.title FROM listings m JOIN wishes w ON w.user_id = l.user_id AND w.kind = m.kind AND w.platform = m.platform
-     AND (m.kind = 'console' OR w.game_id = m.game_id) WHERE m.user_id = ${me} AND l.user_id <> ${me} AND m.status = 'active' LIMIT 1) AS they_want`
+  EXISTS (SELECT 1 FROM wishes w WHERE w.user_id = ${me} AND ${fits('l')}) AS i_want,
+  (SELECT m.title FROM listings m JOIN wishes w ON w.user_id = l.user_id AND ${fits('m')}
+     WHERE m.user_id = ${me} AND l.user_id <> ${me} AND m.status = 'active' LIMIT 1) AS they_want`
 
 export const shape = (r: any) => ({
   ...r, premium: !!r.premium, photos: JSON.parse(r.photos), accepts_trade: !!r.accepts_trade, accepts_money: !!r.accepts_money,
@@ -106,7 +110,7 @@ function parse(db: Db, b: Record<string, unknown>, hasPhoto: HasPhoto) {
     plan: b.plan == null ? 'snake' : oneOf(b, 'plan', 'nivel de publicación', getRates(db).levels.map(l => l.id)),
     delivery: b.delivery == null ? 'vendedor' : oneOf(b, 'delivery', 'quién se hace cargo de la entrega', Object.keys(DELIVERY) as Delivery[]),
     // Todas las publicaciones declaran su valor: es el precio de venta y la base de la comisión de intercambio.
-    price: amount(b.price ?? 0, 'Valor') || (() => { throw bad('Indica el valor de lo que publicas') })(), photos: JSON.stringify(photos),
+    price: amount(b.price ?? 0, 'Valor') || (() => { throw bad('Indica un precio de referencia: se usa para calcular la comisión') })(), photos: JSON.stringify(photos),
   }
 }
 export function createListing(db: Db, me: number, b: Record<string, unknown>, hasPhoto: HasPhoto) {

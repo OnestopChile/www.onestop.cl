@@ -1,3 +1,5 @@
+import { ACCESSORIES } from './kinds.ts'
+import { searchable } from './text.ts'
 import * as premium from './premium.ts'
 import { notify } from './notify.ts'
 import { queueMessages, type Sms } from './messages.ts'
@@ -98,7 +100,7 @@ export function createApp(db: Db, opt: Options) {
     return {
       ...u, rating: r.n ? Math.round(r.stars * 10) / 10 : null, ratings: r.n,
       completed: db.get(`SELECT count(*) AS n FROM trades WHERE status = 'completed' AND ? IN (owner_id, proposer_id)`, uid)!.n,
-      wishes: db.all(`SELECT w.id, w.kind, w.platform, w.game_id, g.title, g.year FROM wishes w LEFT JOIN games g ON g.id = w.game_id WHERE w.user_id = ? ORDER BY w.id DESC`, uid),
+      wishes: db.all(`SELECT w.id, w.kind, w.platform, w.game_id, w.detail, w.rare, g.title, g.year FROM wishes w LEFT JOIN games g ON g.id = w.game_id WHERE w.user_id = ? ORDER BY w.id DESC`, uid),
     }
   }
 
@@ -201,13 +203,21 @@ export function createApp(db: Db, opt: Options) {
   })
   app.post('/api/wishes', async c => {
     const me = auth(c), b = await body(c)
-    const kind = oneOf(b, 'kind', 'tipo', ['game', 'console']), platform = String(b.platform)
+    const kind = oneOf(b, 'kind', 'tipo', ['game', 'console', 'accessory']), platform = String(b.platform), rare = b.rare === true
     if (!platformById.has(platform)) throw bad('Elige una consola del catálogo')
-    if (kind === 'game' && !db.get('SELECT 1 FROM games WHERE id = ? AND platform = ?', String(b.game_id), platform)) throw bad('Elige un juego del catálogo')
+    const gameId = kind === 'game' && b.game_id ? String(b.game_id) : null
+    if (gameId && !db.get('SELECT 1 FROM games WHERE id = ? AND platform = ?', gameId, platform)) throw bad('Elige un juego del catálogo')
+    // Un accesorio común se busca por su tipo; todo lo demás, por el juego del catálogo o por lo escrito.
+    const detail = kind === 'accessory' && !rare ? oneOf(b, 'detail', 'tipo de accesorio', ACCESSORIES) : text(b, 'detail', 'qué buscas', 80, !gameId && (rare || kind === 'game') ? 3 : 0)
+    const norm = gameId || (kind === 'accessory' && !rare) ? '' : searchable(detail)
+    if (rare && !gameId && !norm) throw bad('Describe lo que buscas con palabras')
     if (db.get('SELECT count(*) AS n FROM wishes WHERE user_id = ?', me)!.n >= 200) throw bad('Tu lista llegó al máximo de 200')
-    db.run('INSERT OR IGNORE INTO wishes (user_id, kind, platform, game_id, created_at) VALUES (?,?,?,?,?)', me, kind, platform, kind === 'game' ? String(b.game_id) : null, Date.now())
+    db.run('INSERT OR IGNORE INTO wishes (user_id, kind, platform, game_id, detail, norm, rare, created_at) VALUES (?,?,?,?,?,?,?,?)', me, kind, platform, gameId, detail, norm, +rare, Date.now())
     return c.json({ ok: true })
   })
+  // Lo difícil de encontrar que buscan otras personas, por si alguien lo tiene.
+  app.get('/api/wishes/rare', c => c.json(db.all(`SELECT w.id, w.kind, w.platform, w.game_id, w.detail, w.rare, g.title, g.year, u.id AS user_id, u.name AS user_name
+    FROM wishes w JOIN users u ON u.id = w.user_id LEFT JOIN games g ON g.id = w.game_id WHERE w.rare = 1 AND u.state = 'activo' AND w.user_id <> ? ORDER BY w.id DESC LIMIT 40`, auth(c))))
   app.delete('/api/wishes/:id', c => { db.run('DELETE FROM wishes WHERE id = ? AND user_id = ?', id(c), auth(c)); return c.json({ ok: true }) })
   app.get('/api/users/:id', c => c.json({
     ...profile(id(c)), listings: findListings(db, c.get('me'), { user: id(c), limit: 200 }),

@@ -1,11 +1,13 @@
-// Plan Premium: publicaciones sin límite, carruseles, avisos de lo que buscas y reembolso de envíos.
+import { fits } from './listings.ts'
+// Plan Premium: publicaciones sin límite, carruseles y avisos de la lista de deseos.
+// El reembolso de envíos está desactivado (0 envíos) y se puede volver a activar desde el panel.
 import type { Db } from './store.ts'
 import { ApiError, amount, bad } from './errors.ts'
 import { notify } from './notify.ts'
 import { clp } from './kinds.ts'
 
 export type Plan = { price: number; free_shipments: number; ship_cap: number; free_listings: number }
-export const DEFAULT_PLAN: Plan = { price: 7990, free_shipments: 2, ship_cap: 3500, free_listings: 10 }
+export const DEFAULT_PLAN: Plan = { price: 7990, free_shipments: 0, ship_cap: 3500, free_listings: 10 }
 const MONTH = 30 * 864e5
 export const getPlan = (db: Db): Plan => {
   const r = db.get(`SELECT value FROM meta WHERE key = 'settings'`)
@@ -30,12 +32,16 @@ export function checkListingLimit(db: Db, me: number) {
   if (db.get(`SELECT count(*) AS n FROM listings WHERE user_id = ? AND status IN ('active','reserved')`, me)!.n >= free_listings)
     throw new ApiError(403, `Tu plan permite ${free_listings} publicaciones activas. Con Premium no hay límite.`)
 }
-/** Avisa a quienes son Premium y tienen esto en su lista. */
+/**
+ * Avisa, con acceso directo, a quienes tienen esto en su lista. Reciben el aviso quienes son Premium;
+ * si quien publica es Premium, les llega a todos.
+ */
 export function alertWishes(db: Db, listing: number) {
-  const l = db.get('SELECT user_id, kind, platform, game_id, title FROM listings WHERE id = ?', listing)!
-  for (const u of db.all(`SELECT DISTINCT w.user_id FROM wishes w JOIN users u ON u.id = w.user_id
-      WHERE w.user_id <> ? AND u.premium_until > ? AND w.kind = ? AND w.platform = ? AND (w.kind = 'console' OR w.game_id = ?)`, l.user_id, Date.now(), l.kind, l.platform, l.game_id))
-    notify(db, u.user_id, null, `Publicaron algo que buscas: ${l.title}`, 'Míralo en Explorar antes que otros.')
+  const l = db.get('SELECT user_id, title FROM listings WHERE id = ?', listing)!
+  const all = +!!premiumUntil(db, l.user_id)
+  for (const u of db.all(`SELECT DISTINCT w.user_id FROM listings l JOIN wishes w ON ${fits('l')} JOIN users u ON u.id = w.user_id
+      WHERE l.id = ? AND w.user_id <> l.user_id AND u.state = 'activo' AND (? = 1 OR u.premium_until > ?)`, listing, all, Date.now()))
+    notify(db, u.user_id, null, `Publicaron algo de tu lista: ${l.title}`, 'Toca para verlo.', null, listing)
 }
 
 /** El envío gratis es un reembolso a quien pagó el courier, cuando el paquete ya llegó. */

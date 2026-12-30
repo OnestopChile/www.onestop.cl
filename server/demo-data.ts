@@ -38,6 +38,7 @@ export function seedDemo(db: Db, pw: string) {
   const gow = put(nico, 'ps2', 'god of war', 18000)
   // Precios inventados para la demostración: se muestran como “de ejemplo”.
   for (const [id, value] of [[silent, 52000], [totk, 38000], [gow, 14000]] as const) setPrice(db, keyOf(db.get('SELECT kind, platform, game_id, title FROM listings WHERE id = ?', id) as any), value, 'ejemplo')
+  db.run(`INSERT INTO wishes (user_id, kind, platform, detail, norm, rare, created_at) VALUES (?, 'game', 'snes', 'Chrono Trigger', 'chrono trigger', 1, ?)`, javi, Date.now())
   wish(cata, 'ps2', 'silent hill 2'); wish(cata, 'n64', 'zelda ocarina of time'); wish(cata, 'ps2')
   wish(nico, 'switch', 'zelda tears of the kingdom'); wish(nico, 'ps5', 'elden ring'); wish(javi, 'snes', 'super metroid'); wish(javi, 'gamecube')
   // Cuenta de administración de la demostración (la cuarta).

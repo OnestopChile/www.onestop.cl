@@ -110,18 +110,18 @@ function PremiumAdmin({ d, change }: Props) {
   return <>
     <p>{d.premium.active} con Premium activo · {clp(d.premium.collected)} cobrado en total{' '}<span className="muted small">(los pagos de prueba no mueven dinero)</span></p>
     <form className="form" onSubmit={save}>
-      {field('price', 'Precio por 30 días')}{field('free_shipments', 'Envíos gratis cada 30 días')}{field('ship_cap', 'Tope devuelto por envío')}{field('free_listings', 'Publicaciones activas sin Premium')}
-      <p className="muted small">Si alguien usa todos sus envíos, te cuesta hasta {clp(plan.free_shipments * plan.ship_cap)} de {clp(plan.price)}.</p>
+      {field('price', 'Precio por 30 días')}{field('free_shipments', 'Envíos gratis cada 30 días (0: sin envío gratis)')}{field('ship_cap', 'Tope devuelto por envío')}{field('free_listings', 'Publicaciones activas sin Premium')}
+      {plan.free_shipments > 0 && <p className="muted small">Si alguien usa todos sus envíos, te cuesta hasta {clp(plan.free_shipments * plan.ship_cap)} de {clp(plan.price)}.</p>}
       <button className="btn">Guardar plan</button>{saved && <p className="muted small">Guardado.</p>}
     </form>
-    <h2>Reembolsos de envío</h2>
+    {(plan.free_shipments > 0 || d.premium.requests.length > 0) && <><h2>Reembolsos de envío</h2>
     <p className="muted small">Al aprobar, transfiere tú el dinero: todavía no hay pasarela que lo haga sola.</p>
     {d.premium.requests.length ? <ul className="deals">{d.premium.requests.map(r => <li key={r.id} className={r.status === 'pendiente' ? 'warnbox' : ''}>
       <p><b>{r.name} · {clp(r.amount)}</b><span className="muted">{r.status === 'pendiente' ? 'Por aprobar' : r.status === 'pagado' ? 'Aprobado' : 'Rechazado'}</span></p>
       <p className="small">Trato #{r.trade_id} · <Phone n={r.phone} /></p>
       <PackagePhotos photos={[{ file: r.receipt, label: 'Boleta' }]} />
       {r.status === 'pendiente' && <div className="actions"><button className="btn" onClick={() => decide(r.id, 'aprobar', `¿Aprobar ${clp(r.amount)} para ${r.name}?`, 'Aprobar')}>Aprobar reembolso</button>
-        <button className="btn ghost" onClick={() => decide(r.id, 'rechazar', '¿Rechazar este reembolso?', 'Rechazar')}>Rechazar</button></div>}</li>)}</ul> : <p className="muted">Sin solicitudes.</p>}
+        <button className="btn ghost" onClick={() => decide(r.id, 'rechazar', '¿Rechazar este reembolso?', 'Rechazar')}>Rechazar</button></div>}</li>)}</ul> : <p className="muted">Sin solicitudes.</p>}</>}
   </>
 }
 
