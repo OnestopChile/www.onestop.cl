@@ -64,9 +64,10 @@ CREATE TABLE IF NOT EXISTS notifications (
   id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, trade_id INTEGER REFERENCES trades(id) ON DELETE CASCADE,
   title TEXT NOT NULL, body TEXT NOT NULL DEFAULT '', created_at INTEGER NOT NULL, read_at INTEGER NOT NULL DEFAULT 0);
 CREATE INDEX IF NOT EXISTS notifications_user ON notifications(user_id, read_at);
-CREATE TABLE IF NOT EXISTS payments (
-  trade_id INTEGER PRIMARY KEY REFERENCES trades(id), payer_id INTEGER NOT NULL, payee_id INTEGER NOT NULL, amount INTEGER NOT NULL CHECK (amount > 0),
-  status TEXT NOT NULL CHECK (status IN ('held','released','refunded')), created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS deal_money (
+  trade_id INTEGER NOT NULL REFERENCES trades(id), user_id INTEGER NOT NULL, cash_out INTEGER NOT NULL, cash_in INTEGER NOT NULL,
+  sale_rate REAL NOT NULL, sale INTEGER NOT NULL, swap_rate REAL NOT NULL, swap INTEGER NOT NULL, pay INTEGER NOT NULL, payout INTEGER NOT NULL,
+  status TEXT NOT NULL CHECK (status IN ('due','held','released','refunded','void')), updated_at INTEGER NOT NULL, PRIMARY KEY (trade_id, user_id));
 CREATE TABLE IF NOT EXISTS addresses (trade_id INTEGER NOT NULL REFERENCES trades(id) ON DELETE CASCADE, user_id INTEGER NOT NULL, address TEXT NOT NULL, PRIMARY KEY (trade_id, user_id));
 CREATE TABLE IF NOT EXISTS shipments (trade_id INTEGER NOT NULL REFERENCES trades(id) ON DELETE CASCADE, user_id INTEGER NOT NULL, method TEXT NOT NULL,
   tracking TEXT NOT NULL DEFAULT '', sent_at INTEGER NOT NULL, PRIMARY KEY (trade_id, user_id));
@@ -79,7 +80,7 @@ export function attach(raw: RawDb) {
   raw.exec(SCHEMA)
   // Columnas agregadas después de la primera versión.
   for (const [table, column, type] of [['users', 'phone', "TEXT NOT NULL DEFAULT ''"], ['trades', 'dispute', "TEXT NOT NULL DEFAULT ''"], ['trades', 'dispute_by', 'INTEGER'],
-    ['listings', 'plan', "TEXT NOT NULL DEFAULT 'snake'"], ['payments', 'fee', 'INTEGER NOT NULL DEFAULT 0']])
+    ['listings', 'plan', "TEXT NOT NULL DEFAULT 'snake'"], ['listings', 'delivery', "TEXT NOT NULL DEFAULT 'vendedor'"], ['users', 'admin', 'INTEGER NOT NULL DEFAULT 0']])
     if (!raw.prepare(`SELECT 1 FROM pragma_table_info('${table}') WHERE name = '${column}'`).get()) raw.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${type}`)
   let depth = 0
   return {

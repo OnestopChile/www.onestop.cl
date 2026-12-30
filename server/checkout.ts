@@ -3,8 +3,9 @@ import type { Db } from './store.ts'
 import { METHODS, type Method } from './delivery.ts'
 import { ApiError, bad, oneOf, text } from './errors.ts'
 import { notify } from './notify.ts'
-import { RELEASE_DAYS, feeOf } from './kinds.ts'
-import { clp, current, event, finish, load, proposalItems, rateFor, release, releaseAt, type Trade } from './trades.ts'
+import { RELEASE_DAYS } from './kinds.ts'
+import { myMoney, paidUp } from './money.ts'
+import { clp, current, deliveryOf, event, finish, load, proposalItems, release, releaseAt, type Trade } from './trades.ts'
 
 type Body = Record<string, unknown>
 function accepted(db: Db, me: number, id: number) {
@@ -15,20 +16,19 @@ function accepted(db: Db, me: number, id: number) {
 }
 const sends = (db: Db, id: number, user: number) => proposalItems(db, current(db, id).id).some(l => l.user_id === user)
 
-/** El dinero queda retenido por la plataforma hasta que ambas partes den conformidad. */
+/** Cada parte paga lo suyo (dinero del trato y comisión). Queda retenido hasta que ambas den conformidad. */
 export function pay(db: Db, me: number, id: number, enabled: boolean) {
   db.tx(() => {
     const { t, other } = accepted(db, me, id)
-    const p = current(db, id)
-    if (!p.cash || p.cash_from !== me) throw new ApiError(403, 'No te toca pagar en este trato')
-    if (db.get(`SELECT 1 FROM payments WHERE trade_id = ? AND status = 'held'`, id)) throw new ApiError(409, 'El pago ya está retenido')
+    const m = myMoney(db, id, me)
+    if (!m?.pay) throw new ApiError(403, 'No te toca pagar en este trato')
+    if (m.status !== 'due') throw new ApiError(409, 'El pago ya está retenido')
     // Aquí se conecta la pasarela de pago. Sin ella, nunca se da por pagado algo en un servidor real.
     if (!enabled) throw new ApiError(409, 'Los pagos dentro de la app todavía no están activados')
-    const now = Date.now()
-    const fee = feeOf(p.cash, rateFor(db, p.id, other))
-    db.run(`INSERT OR REPLACE INTO payments (trade_id, payer_id, payee_id, amount, fee, status, created_at, updated_at) VALUES (?,?,?,?,?,'held',?,?)`, id, me, other, p.cash, fee, now, now)
+    db.run(`UPDATE deal_money SET status = 'held', updated_at = ? WHERE trade_id = ? AND user_id = ?`, Date.now(), id, me)
     event(db, t, me, 'paid')
-    notify(db, other, id, `Pago de ${clp(p.cash)} retenido`, 'Ya puedes hacer tu envío. Se te libera cuando ambos den conformidad.')
+    notify(db, other, id, m.cash_out ? `Pago de ${clp(m.pay)} retenido` : 'La otra parte pagó su comisión',
+      paidUp(db, id) ? 'Los pagos están listos: ya se puede entregar.' : 'Falta tu pago para poder entregar.')
   })
 }
 
@@ -46,8 +46,9 @@ export function ship(db: Db, me: number, id: number, b: Body) {
     const { t, other } = accepted(db, me, id)
     if (!sends(db, id, me)) throw bad('No tienes nada que enviar en este trato')
     const p = current(db, id)
-    if (p.cash && !db.get(`SELECT 1 FROM payments WHERE trade_id = ? AND status = 'held'`, id)) throw new ApiError(409, 'Espera a que el pago quede retenido antes de entregar')
+    if (!paidUp(db, id)) throw new ApiError(409, 'Espera a que los pagos queden retenidos antes de entregar')
     const method = oneOf(b, 'method', 'forma de entrega', Object.keys(METHODS) as Method[])
+    if (METHODS[method].courier && deliveryOf(db, p.id, me) === 'persona') throw bad('Publicaste la entrega solo en persona')
     let tracking = ''
     if (METHODS[method].courier) {
       if (!db.get('SELECT 1 FROM addresses WHERE trade_id = ? AND user_id = ?', id, other)) throw new ApiError(409, 'La otra persona todavía no indica su dirección')
@@ -108,6 +109,7 @@ export function resolveDispute(db: Db, id: number, action: 'liberar' | 'devolver
     const t = db.get<Trade>('SELECT * FROM trades WHERE id = ?', id)
     if (!t || t.status !== 'accepted' || !t.dispute) throw new ApiError(409, 'Ese trato no tiene un problema abierto')
     db.run(`UPDATE trades SET dispute = '', dispute_by = NULL WHERE id = ?`, id)
+    if (action === 'liberar' && !paidUp(db, id)) throw new ApiError(409, 'Falta un pago: este trato solo se puede anular')
     if (action === 'liberar') finish(db, t, t.owner_id)
     else release(db, t, t.owner_id)
     for (const u of [t.owner_id, t.proposer_id]) notify(db, u, id, action === 'liberar' ? 'Revisión terminada: trato completado' : 'Revisión terminada: trato anulado')

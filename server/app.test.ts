@@ -38,7 +38,7 @@ async function setup(...names: string[]) {
   return { db, app, client, users }
 }
 const listing = async (u: Client, over = {}) => {
-  const r = await u('POST', '/api/listings', { kind: 'game', platform: 'ps4', game_id: 'ps4:gtav', condition: 'bueno', completeness: 'completo', accepts_trade: true, accepts_money: true, ...over })
+  const r = await u('POST', '/api/listings', { kind: 'game', platform: 'ps4', game_id: 'ps4:gtav', condition: 'bueno', completeness: 'completo', accepts_trade: true, accepts_money: true, price: 20000, ...over })
   assert.equal(r.status, 200, JSON.stringify(r.data)); return r.data.id as number
 }
 const status = async (u: Client, id: number) => (await u('GET', `/api/listings/${id}`)).data.status
@@ -89,8 +89,8 @@ test('negociación completa: oferta, piden más, aceptan, entregan y califican',
   assert.equal((await ana('POST', `/api/trades/${t}/rating`, { stars: 5 })).status, 409)
   // Sin pago retenido no se entrega ni se confirma
   assert.equal((await ana('POST', `/api/trades/${t}/ship`, { method: 'persona' })).status, 409)
-  assert.equal((await ana('POST', `/api/trades/${t}/pay`)).status, 403)
-  assert.equal((await beto('POST', `/api/trades/${t}/pay`)).data.payment.status, 'held')
+  // Beto pone 10.000 y paga además 2,5% del juego que recibe; Ana recibe el dinero y su comisión se descuenta
+  assert.equal((await beto('POST', `/api/trades/${t}/pay`)).data.money.pay, 10500)
   assert.equal((await ana('POST', `/api/trades/${t}/complete`)).status, 409)
   // Por courier hace falta la dirección del otro
   assert.equal((await ana('POST', `/api/trades/${t}/ship`, { method: 'chilexpress', tracking: '123456789' })).status, 409)
@@ -100,13 +100,13 @@ test('negociación completa: oferta, piden más, aceptan, entregan y califican',
   // Con un envío en curso ya no se cancela solo
   assert.equal((await beto('POST', `/api/trades/${t}/close`)).status, 409)
   assert.equal((await beto('POST', `/api/trades/${t}/ship`, { method: 'persona' })).status, 200)
-  assert.equal((await ana('POST', `/api/trades/${t}/complete`)).data.payment.status, 'held')
+  assert.equal((await ana('POST', `/api/trades/${t}/complete`)).data.money.status, 'held')
   assert.equal((await beto('POST', `/api/trades/${t}/complete`)).data.status, 'completed')
   assert.equal(await status(ana, zelda), 'traded')
-  assert.equal((await beto('GET', `/api/trades/${t}`)).data.payment.status, 'released')
+  assert.equal((await beto('GET', `/api/trades/${t}`)).data.money.status, 'released')
   const alerts = (await beto('GET', '/api/notifications')).data.map((n: any) => n.title)
   assert.ok(alerts.some((a: string) => a.startsWith('Intercambiaste')), alerts.join())
-  assert.ok((await ana('GET', '/api/notifications')).data.some((n: any) => n.title === 'Se liberó tu pago de $9.000'))
+  assert.ok((await ana('GET', '/api/notifications')).data.some((n: any) => n.title === 'Se liberó tu pago de $8.000'))
   assert.equal((await caro('GET', `/api/trades/${other}`)).data.status, 'cancelled')
   assert.equal((await ana('POST', `/api/trades/${t}/rating`, { stars: 5, comment: 'Todo bien' })).status, 200)
   assert.equal((await beto('GET', '/api/me')).data.user.rating, 5)
@@ -143,7 +143,7 @@ test('si la publicación se edita después de la propuesta, hay que confirmarlo'
   const t = (await beto('POST', '/api/trades', { listing_id: a, items: [a, b] })).data.id
   const p = (await ana('GET', `/api/trades/${t}`)).data.proposals[0].id
   await new Promise(r => setTimeout(r, 5))
-  await beto('PUT', `/api/listings/${b}`, { kind: 'game', platform: 'ps4', game_id: 'ps4:gtav', condition: 'para_reparar', completeness: 'solo_juego', accepts_trade: true })
+  await beto('PUT', `/api/listings/${b}`, { kind: 'game', platform: 'ps4', game_id: 'ps4:gtav', condition: 'para_reparar', completeness: 'solo_juego', accepts_trade: true, price: 20000 })
   const r = await ana('POST', `/api/trades/${t}/accept`, { proposal_id: p })
   assert.equal(r.status, 409); assert.equal(r.data.edited, true)
   assert.equal((await ana('POST', `/api/trades/${t}/accept`, { proposal_id: p, ack_edited: true })).status, 200)
@@ -228,7 +228,8 @@ test('cuenta: correo y teléfono obligatorios; el teléfono solo se ve con trato
   assert.equal((await beto('GET', `/api/trades/${t}`)).data.other.phone, '+56912345678')
   // Cancelar antes de entregar devuelve el pago
   await beto('POST', `/api/trades/${t}/pay`)
-  assert.equal((await ana('POST', `/api/trades/${t}/close`)).data.payment.status, 'refunded')
+  assert.equal((await ana('POST', `/api/trades/${t}/close`)).data.money.status, 'void')
+  assert.equal((await beto('GET', `/api/trades/${t}`)).data.money.status, 'refunded')
 })
 
 test('un problema informado deja el pago retenido hasta que se resuelve', async () => {
@@ -246,7 +247,7 @@ test('un problema informado deja el pago retenido hasta que se resuelve', async 
   assert.equal((await ana('POST', `/api/trades/${t}/solved`)).status, 403)
   resolveDispute(db, t, 'devolver')
   const end = (await beto('GET', `/api/trades/${t}`)).data
-  assert.equal(end.payment.status, 'refunded'); assert.equal(end.status, 'cancelled')
+  assert.equal(end.money.status, 'refunded'); assert.equal(end.status, 'cancelled')
   assert.equal(await status(ana, l), 'active')
 })
 
@@ -259,17 +260,50 @@ test('sin pasarela de pago, un servidor real no da nada por pagado', async () =>
   assert.throws(() => pay(db, 2, t, false), /todavía no están activados/)
 })
 
-test('comisión: 10% base, 15% en Tetris, y no se puede bajar de nivel', async () => {
-  const { users: [ana, beto] } = await setup('ana', 'beto')
+test('comisión: base más el nivel, fija desde que se acepta, y no se puede bajar de nivel', async () => {
+  const { db, users: [ana, beto, jefa] } = await setup('ana', 'beto', 'jefa')
   const top = await listing(ana, { plan: 'tetris' })
-  assert.deepEqual((await beto('GET', '/api/listings?plan=tetris')).data.map((l: any) => l.id), [top])
-  const edit = { kind: 'game', platform: 'ps4', game_id: 'ps4:gtav', condition: 'bueno', completeness: 'completo', accepts_trade: true, accepts_money: true }
+  assert.deepEqual((await beto('GET', '/api/listings?featured=1')).data.map((l: any) => l.id), [top])
+  const edit = { kind: 'game', platform: 'ps4', game_id: 'ps4:gtav', condition: 'bueno', completeness: 'completo', accepts_trade: true, accepts_money: true, price: 20000 }
   assert.equal((await ana('PUT', `/api/listings/${top}`, { ...edit, plan: 'snake' })).status, 409)
+  assert.equal((await ana('PUT', `/api/listings/${top}`, { ...edit, plan: 'tetris', price: null })).status, 400)
   const t = (await beto('POST', '/api/trades', { listing_id: top, items: [top], cash: 20000, cash_from: 'me' })).data.id
   const seen = (await ana('GET', `/api/trades/${t}`)).data
-  assert.equal(seen.fee_rate, 15)
+  assert.equal(seen.money.sale_rate, 15); assert.equal(seen.money.payout, 17000); assert.equal(seen.money.status, 'preview')
   await ana('POST', `/api/trades/${t}/accept`, { proposal_id: seen.proposals[0].id })
-  assert.equal((await beto('POST', `/api/trades/${t}/pay`)).data.payment.fee, 3000)
+  // Solo administración ve y cambia los porcentajes
+  assert.equal((await ana('GET', '/api/admin')).status, 403)
+  db.run(`UPDATE users SET admin = 1 WHERE email = 'jefa@x.cl'`)
+  const panel = (await jefa('GET', '/api/admin')).data
+  assert.equal(panel.totals.pending, 3000)
+  const rates = { ...panel.rates, sale: 8, swap: 3, levels: [...panel.rates.levels, { name: 'Zelda', extra: 12, turns: 4 }] }
+  assert.equal((await jefa('PUT', '/api/admin/rates', { ...rates, sale: 90 })).status, 400)
+  assert.equal((await jefa('PUT', '/api/admin/rates', { ...rates, levels: rates.levels.slice(1) })).status, 400)
+  assert.equal((await jefa('PUT', '/api/admin/rates', rates)).data.rates.levels.length, 4)
+  // Lo ya aceptado no cambia; lo nuevo usa los porcentajes nuevos
+  assert.equal((await ana('GET', `/api/trades/${t}`)).data.money.sale_rate, 15)
+  assert.equal((await ana('GET', '/api/rates')).data.sale, 8)
+  await beto('POST', `/api/trades/${t}/pay`)
+  await ana('POST', `/api/trades/${t}/ship`, { method: 'persona' })
+  await ana('POST', `/api/trades/${t}/complete`); await beto('POST', `/api/trades/${t}/complete`)
+  assert.equal((await jefa('GET', '/api/admin')).data.totals.earned, 3000)
+})
+
+test('intercambio sin dinero: cada parte paga 2,5% de lo que recibe antes de entregar', async () => {
+  const { users: [ana, beto] } = await setup('ana', 'beto')
+  const a = await listing(ana, { price: 40000, delivery: 'persona' }), b = await listing(beto, { price: 20000 })
+  const t = (await beto('POST', '/api/trades', { listing_id: a, items: [a, b] })).data.id
+  const seen = (await ana('GET', `/api/trades/${t}`)).data
+  await ana('POST', `/api/trades/${t}/accept`, { proposal_id: seen.proposals[0].id })
+  assert.equal((await ana('GET', `/api/trades/${t}`)).data.money.pay, 500)
+  assert.equal((await beto('GET', `/api/trades/${t}`)).data.money.pay, 1000)
+  assert.equal((await ana('POST', `/api/trades/${t}/pay`)).status, 200)
+  assert.equal((await ana('POST', `/api/trades/${t}/ship`, { method: 'persona' })).status, 409)
+  await beto('POST', `/api/trades/${t}/pay`)
+  // Quien publicó "solo en persona" no puede despachar
+  await beto('POST', `/api/trades/${t}/address`, { address: 'Los Robles 123, Ñuñoa' })
+  assert.equal((await ana('POST', `/api/trades/${t}/ship`, { method: 'starken', tracking: '12345' })).status, 400)
+  assert.equal((await ana('POST', `/api/trades/${t}/ship`, { method: 'persona' })).status, 200)
 })
 
 test('a los 7 días sin problemas informados el trato se cierra solo', async t => {
@@ -291,8 +325,8 @@ test('a los 7 días sin problemas informados el trato se cierra solo', async t =
   assert.equal((await get(sent)).status, 'accepted')
   t.mock.timers.tick(864e5 + 1)
   autoRelease(db)
-  assert.equal((await get(sent)).payment.status, 'released')
-  assert.equal((await get(broken)).payment.status, 'held')
+  assert.equal((await get(sent)).money.status, 'released')
+  assert.equal((await get(broken)).money.status, 'held')
   // En persona, sin ninguna conformidad el plazo no corre
   assert.equal((await get(meet)).status, 'accepted')
   await ana('POST', `/api/trades/${meet}/complete`)

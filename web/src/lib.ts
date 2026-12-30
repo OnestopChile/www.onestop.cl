@@ -4,13 +4,20 @@ export type Platform = { id: string; name: string; short: string; maker: string;
 export type Game = { id: string; platform: string; title: string; year: number | null }
 export type Wish = { id: number; kind: 'game' | 'console'; platform: string; game_id: string | null; title: string | null; year: number | null }
 export type Profile = { id: number; name: string; region: string; comuna: string; bio: string; created_at: number; rating: number | null; ratings: number; completed: number; wishes: Wish[] }
-export type Me = Profile & { email: string; phone: string }
+export type Me = Profile & { email: string; phone: string; admin: number }
 export type Kind = 'game' | 'console' | 'accessory'
-import type { Plan } from '../../server/kinds.ts'
+import type { Delivery, Rates } from '../../server/kinds.ts'
+import type { Share } from '../../server/money.ts'
+export type Money = Share & { status: 'preview' | 'due' | 'held' | 'released' | 'refunded' | 'void' }
+export type Overview = {
+  rates: Rates; totals: { earned: number; pending: number; custody: number; completed: number; users: number }
+  trades: { id: number; status: string; dispute: string; created_at: number; title: string; owner: string; proposer: string; cash: number
+    parts: { name: string; pay: number; payout: number; sale: number; swap: number; status: string }[] }[]
+}
 export type Shipment = { user_id: number; method: string; tracking: string; sent_at: number }
 export type Listing = {
   id: number; user_id: number; kind: Kind; platform: string; game_id: string | null; title: string; condition: string; completeness: string
-  description: string; wants: string; accepts_trade: boolean; accepts_money: boolean; price: number | null; plan: Plan; photos: string[]
+  description: string; wants: string; accepts_trade: boolean; accepts_money: boolean; price: number | null; plan: string; delivery: Delivery; photos: string[]
   status: 'active' | 'paused' | 'reserved' | 'traded'; created_at: number; year: number | null; user_name: string; region: string; comuna: string
   i_want: boolean; they_want: string | null; edited?: boolean
 }
@@ -20,8 +27,8 @@ export type TradeRow = { id: number; status: TradeStatus; last_at: number; unrea
 export type Trade = {
   id: number; status: TradeStatus; listing_id: number; proposals: Proposal[]; my_turn: boolean; i_done: boolean; they_done: boolean; i_rated: boolean
   other: { id: number; name: string; region: string; comuna: string; phone?: string }
-  fee_rate: number; release_at: number | null
-  payment: { payer_id: number; amount: number; fee: number; status: 'held' | 'released' | 'refunded' } | null; shipments: Shipment[]
+  release_at: number | null
+  money: Money; all_paid: boolean; my_delivery: Delivery | null; their_delivery: Delivery | null; shipments: Shipment[]
   my_address: string; their_address: string; dispute: { reason: string; mine: boolean } | null; test_payments: boolean
   messages: { id: number; user_id: number; kind: 'text' | 'event'; body: string; created_at: number }[]
 }
@@ -108,7 +115,8 @@ export const deals = (n: number) => n === 1 ? '1 trato completado' : `${n} trato
 export const place = (x: { comuna: string; region: string }) => [x.comuna, x.region].filter(Boolean).join(', ')
 
 export const CONDITION: Record<string, string> = { nuevo: 'Nuevo', como_nuevo: 'Como nuevo', bueno: 'Buen estado', con_detalles: 'Con detalles', para_reparar: 'Para reparar' }
-export { ACCESSORIES, BASE_FEE, PLANS, RELEASE_DAYS, feeOf, feeRate } from '../../server/kinds.ts'
+export { ACCESSORIES, DEFAULT_RATES, DELIVERY, RELEASE_DAYS, feeOf, levelDetail, levelOf } from '../../server/kinds.ts'
+export type { Delivery, Level, Rates } from '../../server/kinds.ts'
 export const COMPLETE: Record<Kind, Record<string, string>> = {
   accessory: { sellado: 'Sellado', completo: 'Con caja', sin_caja: 'Sin caja' },
   game: { sellado: 'Sellado', completo: 'Caja y manual', sin_manual: 'Con caja, sin manual', solo_juego: 'Solo disco o cartucho' },

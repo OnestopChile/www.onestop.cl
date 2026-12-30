@@ -6,6 +6,8 @@ import type { Db } from './store.ts'
 import { ApiError, bad, oneOf, text } from './errors.ts'
 import { createListing, findListings, getListing, searchGames, setListingStatus, updateListing } from './listings.ts'
 import { platformById, platforms } from './platforms.ts'
+import { overview, requireAdmin } from './admin.ts'
+import { getRates, setRates } from './rates.ts'
 import * as checkout from './checkout.ts'
 import { alertCount, latestAlert, listAlerts, readAlerts } from './notify.ts'
 import * as trades from './trades.ts'
@@ -90,7 +92,7 @@ export function createApp(db: Db, opt: Options) {
   app.get('/api/me', c => {
     const me = c.get('me')
     if (!me) return c.json({ user: null })
-    return c.json({ user: { ...profile(me), ...db.get<Record<string, string>>('SELECT email, phone FROM users WHERE id = ?', me)! }, unread: trades.unreadCount(db, me), alerts: alertCount(db, me), latest: latestAlert(db, me) })
+    return c.json({ user: { ...profile(me), ...db.get<Record<string, string>>('SELECT email, phone, admin FROM users WHERE id = ?', me)! }, unread: trades.unreadCount(db, me), alerts: alertCount(db, me), latest: latestAlert(db, me) })
   })
   app.post('/api/register', async c => {
     const b = await body(c)
@@ -147,8 +149,8 @@ export function createApp(db: Db, opt: Options) {
   app.get('/api/listings', c => {
     const q = c.req.query()
     return c.json(findListings(db, c.get('me'), {
-      q: q.q?.slice(0, 100), platform: q.platform, family: q.family, plan: q.plan, kind: q.kind, region: q.region, accepts: q.accepts,
-      match: q.match === '1' && !!c.get('me'), before: int(q.before, 0, Number.MAX_SAFE_INTEGER), limit: 24,
+      q: q.q?.slice(0, 100), platform: q.platform, family: q.family, featured: q.featured === '1', kind: q.kind, region: q.region, accepts: q.accepts,
+      match: q.match === '1' && !!c.get('me'), before: int(q.before, 0, Number.MAX_SAFE_INTEGER), limit: q.featured === '1' ? 60 : 24,
     }))
   })
   app.get('/api/listings/:id', c => {
@@ -186,6 +188,17 @@ export function createApp(db: Db, opt: Options) {
   // ----- Avisos -----
   app.get('/api/notifications', c => c.json(listAlerts(db, auth(c))))
   app.post('/api/notifications/read', c => { readAlerts(db, auth(c)); return c.json({ ok: true }) })
+
+  // ----- Comisiones y administración -----
+  app.get('/api/rates', c => c.json(getRates(db)))
+  const admin = (c: Context<Env>) => { const me = auth(c); requireAdmin(db, me); return me }
+  app.get('/api/admin', c => { admin(c); return c.json(overview(db)) })
+  app.put('/api/admin/rates', async c => { admin(c); setRates(db, await body(c)); return c.json(overview(db)) })
+  app.post('/api/admin/trades/:id/resolve', async c => {
+    admin(c)
+    checkout.resolveDispute(db, id(c), oneOf(await body(c), 'action', 'decisión', ['liberar', 'devolver']))
+    return c.json(overview(db))
+  })
 
   // ----- Tratos -----
   app.get('/api/trades', c => c.json(trades.listTrades(db, auth(c))))

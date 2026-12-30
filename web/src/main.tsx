@@ -13,6 +13,7 @@ import { Explore } from './pages/Explore.tsx'
 import { ListingPage } from './pages/Listing.tsx'
 import { Account, Login } from './pages/Login.tsx'
 import { AlertsPage } from './pages/Alerts.tsx'
+import { AdminPage } from './pages/Admin.tsx'
 import { deviceNotice } from './notices.ts'
 import { MyProfile, UserPage } from './pages/Profile.tsx'
 import { Publish } from './pages/Publish.tsx'
@@ -85,6 +86,7 @@ function Screens() {
         <Route path="tratos/:id" element={<TradePage />} />
         <Route path="tratos/:id/contraoferta" element={<CounterPage />} />
         <Route path="perfil" element={<MyProfile />} />
+        <Route path="admin" element={<AdminPage />} />
       </Route>
       <Route path="*" element={<Empty title="Esta página no existe"><Link className="btn" to="/">Ir a explorar</Link></Empty>} />
     </Route></Routes>
@@ -101,8 +103,8 @@ function Shell() {
   useEffect(() => { document.documentElement.dataset.fondo = pathname === '/' ? 'inicio' : pathname.split('/')[1] }, [pathname])
   return <>
     <header className="top"><Link to="/" className="brand"><Icon n="swap" s={22} />Gms4All</Link>
-      {IS_DEMO && <select className="who" aria-label="Demo: cambiar de persona" value={me?.id ?? ''} onChange={async e => { setToken(e.target.value); await refresh(); nav('/tratos') }}>
-        {!me && <option value="">Sin sesión</option>}{me && me.id > 3 && <option value={me.id}>{me.name}</option>}<option value="1">Cata</option><option value="2">Nico</option><option value="3">Javi</option></select>}
+      {IS_DEMO && <select className="who" aria-label="Demo: cambiar de persona" value={me?.id ?? ''} onChange={async e => { const who = e.target.value; setToken(who); await refresh(); nav(who === '4' ? '/admin' : '/tratos') }}>
+        {!me && <option value="">Sin sesión</option>}{me && me.id > 4 && <option value={me.id}>{me.name}</option>}<option value="1">Cata</option><option value="2">Nico</option><option value="3">Javi</option><option value="4">Admin</option></select>}
       {me && <Link to="/avisos" className="icon alerts" aria-label={alerts ? `${alerts} avisos nuevos` : 'Avisos'}><Icon n="bell" />{alerts > 0 && <i className="badge">{alerts > 9 ? '9+' : alerts}</i>}</Link>}
       <nav aria-label="Principal">
         <NavLink to="/" end><Icon n="search" /><span>Explorar</span></NavLink>

@@ -1,15 +1,16 @@
 import { useEffect, useState } from 'react'
-import { Link, useLocation, useSearchParams } from 'react-router-dom'
-import { REGIONS, api, useApi, useDebounced, useRemoteChange, useSession, type Listing } from '../lib.ts'
-import { Cover, Empty, Err, Icon, Items, Loading, Price } from '../ui.tsx'
+import { Link, useSearchParams } from 'react-router-dom'
+import { REGIONS, api, useApi, useDebounced, useRemoteChange, useSession, type Listing, type Rates } from '../lib.ts'
+import { Empty, Err, Icon, Items, Loading } from '../ui.tsx'
+import { Carousel } from '../Carousel.tsx'
 
-/** Publicaciones Tetris. */
-function News({ tick }: { tick: number }) {
-  const loc = useLocation(), { data, reload } = useApi<Listing[]>('/listings?plan=tetris')
+/** Publicaciones destacadas: un carrusel por tipo. */
+function Featured({ kind, tick }: { kind: string | null; tick: number }) {
+  const { data, reload } = useApi<Listing[]>('/listings?featured=1'), rates = useApi<Rates>('/rates').data
   useEffect(() => { if (tick) reload() }, [tick])
-  if (!data?.length) return null
-  return <section className="news" aria-label="Novedades"><h2>Novedades</h2><ul>{data.slice(0, 12).map(l =>
-    <li key={l.id}><Link to={`/p/${l.id}`} state={{ bg: loc }}><Cover l={l} size="lg" /><b>{l.title}</b><span>{l.price && l.accepts_money ? <Price n={l.price} /> : 'Cambio'}</span></Link></li>)}</ul></section>
+  if (!data || !rates) return null
+  return <>{([['game', 'Juegos destacados'], ['console', 'Consolas destacadas'], ['accessory', 'Accesorios destacados']] as const).filter(([k]) => !kind || k === kind).map(([k, title]) =>
+    <Carousel key={k} title={title} rates={rates} list={data.filter(l => l.kind === k)} />)}</>
 }
 const FILTERS = ['q', 'platform', 'family', 'kind', 'region', 'accepts', 'match']
 const FAMILIES: [string, string][] = [['sony', 'PlayStation'], ['microsoft', 'Xbox'], ['nintendo', 'Nintendo'], ['retro', 'Retro']]
@@ -38,7 +39,6 @@ export function Explore() {
   const tab = (label: string, on: boolean, to: Record<string, string>) => <button aria-pressed={on} onClick={() => setParams(p => { p.delete('kind'); p.delete('match'); for (const k in to) p.set(k, to[k]); return p }, { replace: true })}>{label}</button>
   return <>
     <div className="hero"><h1>Cambia. Vende.<br /><em>Sigue jugando.</em></h1></div>
-    {!query && <News tick={tick} />}
     <div className="families" role="group" aria-label="Familia de consola">{FAMILIES.map(([v, t]) => { const on = params.get('family') === v
       return <button key={v} className={v} aria-pressed={on} onClick={() => put('family', on ? '' : v)}>{t}</button> })}</div>
     <div className="searchbar"><Icon n="search" s={20} /><input type="search" value={q} onChange={e => setQ(e.target.value)} placeholder="Buscar juego, consola o accesorio" aria-label="Buscar publicaciones" />
@@ -51,6 +51,7 @@ export function Explore() {
       {sel('accepts', 'Qué acepta', 'Cambio o dinero', [['trade', 'Acepta cambio'], ['money', 'Acepta dinero']])}
       {sel('region', 'Región', 'Todo Chile', REGIONS.map(r => [r, r]))}
     </div>}
+    {!FILTERS.some(k => k !== 'kind' && params.get(k)) && <Featured kind={kind} tick={tick} />}
     <Err>{s.error}</Err>
     {s.query === null ? <Loading /> : s.items.length ? <><Items items={s.items} />{s.more && <button className="btn ghost wide" onClick={more}>Ver más</button>}</>
       : !s.error && (params.get('match') ? <Empty title="Aún no hay calces"><p>Aquí aparece lo que buscas y quién busca lo tuyo.</p><Link className="btn" to="/catalogo">Agregar juegos a mi lista</Link></Empty>

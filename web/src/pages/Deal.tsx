@@ -1,7 +1,7 @@
 // Los tres pasos de un trato aceptado: pago retenido, entrega y conformidad.
 import { useState, type FormEvent } from 'react'
-import { RELEASE_DAYS, clp, type Trade } from '../lib.ts'
-import { FeeTable, Icon, ask } from '../ui.tsx'
+import { DELIVERY, RELEASE_DAYS, clp, type Trade } from '../lib.ts'
+import { Icon, MoneySummary, ask } from '../ui.tsx'
 import { METHODS, type Method } from '../../../server/delivery.ts'
 
 type Act = (path: string, body?: object) => Promise<boolean>
@@ -9,38 +9,40 @@ const Step = ({ n, title, done, children }: { n: number; title: string; done: bo
   <li className={done ? 'done' : ''}><span className="num">{done ? <Icon n="check" s={16} /> : n}</span><div><h3>{title}</h3>{children}</div></li>
 
 export function Deal({ t, me, act, busy }: { t: Trade; me: number; act: Act; busy: boolean }) {
-  const p = t.proposals.at(-1)!, name = t.other.name, pay = t.payment, held = pay?.status === 'held'
+  const p = t.proposals.at(-1)!, name = t.other.name, money = t.money, meetOnly = t.my_delivery === 'persona'
   const iSend = p.items.some(i => i.user_id === me), theySend = p.items.some(i => i.user_id !== me)
   const mine = t.shipments.find(s => s.user_id === me), theirs = t.shipments.find(s => s.user_id !== me)
   const [method, setMethod] = useState<Method>('persona'), [tracking, setTracking] = useState(''), [address, setAddress] = useState(t.my_address), [reason, setReason] = useState('')
-  const paid = !p.cash || held, delivered = (!iSend || !!mine) && (!theySend || !!theirs), m = METHODS[method]
+  const paid = t.all_paid, delivered = (!iSend || !!mine) && (!theySend || !!theirs), m = METHODS[method]
   let n = 0
   const submit = (e: FormEvent, path: string, body: object) => { e.preventDefault(); act(path, body) }
   const shipment = (s: NonNullable<typeof mine>) => { const x = METHODS[s.method as Method]; return <>{x.name}
     {x.courier && <><br />{s.method === 'uber' ? <a href={s.tracking} target="_blank" rel="noopener noreferrer">Seguir el envío</a> : <>Seguimiento <b className="code">{s.tracking}</b> · <a href={x.url} target="_blank" rel="noopener noreferrer">Ir a {x.name}</a></>}</>}</> }
   return <section className="deal-steps">
     {t.other.phone && <p className="contact">Teléfono de {name}: <a href={`tel:${t.other.phone}`}>{t.other.phone}</a></p>}
-    {t.dispute && <div className="note warnbox"><b>Trato en revisión</b><p>{t.dispute.mine ? 'Informaste' : `${name} informó`}: {t.dispute.reason}</p><p className="muted small">El pago sigue retenido hasta que se resuelva.</p>
+    {t.dispute && <div className="note warnbox"><b>Trato en revisión</b><p>{t.dispute.mine ? 'Informaste' : `${name} informó`}: {t.dispute.reason}</p><p className="muted small">El dinero sigue retenido hasta que se resuelva.</p>
       {t.dispute.mine && <button className="btn ghost" disabled={busy} onClick={() => act('solved')}>Ya lo solucionamos</button>}</div>}
     <ol className="steps-list">
-      {p.cash > 0 && <Step n={++n} title={`Pago de ${clp(p.cash)}`} done={held || pay?.status === 'released'}>
-        {held ? <p><Icon n="lock" s={15} /> Retenido por Gms4All. Se libera cuando los dos den conformidad.</p>
-          : p.cash_from === me ? <><p>Tu dinero queda retenido hasta que los dos den conformidad.</p>
-            <button className="btn cta" disabled={busy || !!t.dispute} onClick={async () => { if (await ask(t.test_payments ? `Pago de prueba de ${clp(p.cash)}: no se mueve dinero real.` : `¿Pagar ${clp(p.cash)}?`, 'Pagar')) act('pay') }}>Pagar {clp(p.cash)}</button></>
-            : <p>Esperando el pago de {name}. No entregues nada todavía.</p>}
-        {p.cash_from !== me && <FeeTable amount={p.cash} rate={pay && pay.status !== 'refunded' ? Math.round(pay.fee * 100 / pay.amount) : t.fee_rate} />}
+      {(p.cash > 0 || money.pay > 0 || !paid) && <Step n={++n} title={p.cash ? 'Pago' : 'Comisión'} done={paid}>
+        <MoneySummary m={money} />
+        {money.status === 'due' ? <button className="btn cta" disabled={busy || !!t.dispute} onClick={async () => { if (await ask(t.test_payments ? `Pago de prueba de ${clp(money.pay)}: no se mueve dinero real.` : `¿Pagar ${clp(money.pay)}?`, 'Pagar')) act('pay') }}>Pagar {clp(money.pay)}</button>
+          : money.pay > 0 && <p><Icon n="lock" s={15} /> Tu pago quedó retenido por Gms4All.</p>}
+        {!paid && money.status !== 'due' && <p>Esperando el pago de {name}. No entregues nada todavía.</p>}
+        {paid && p.cash > 0 && <p className="muted small">El dinero se libera cuando los dos den conformidad.</p>}
         {t.test_payments && <p className="muted small">Modo de prueba: no se mueve dinero real.</p>}</Step>}
       <Step n={++n} title="Entrega" done={delivered}>
         {theySend && <form className="mini-form" onSubmit={e => submit(e, 'address', { address })}>
           <label>Tu dirección (solo si te lo envían)<input value={address} onChange={e => setAddress(e.target.value)} maxLength={200} placeholder="Calle, número, depto, comuna" /></label>
           <button className="btn ghost" disabled={busy || address.trim().length < 8 || address === t.my_address}>{t.my_address ? 'Actualizar' : 'Guardar'}</button></form>}
-        {iSend && (mine ? <p><b>Lo tuyo:</b> {shipment(mine)}</p> : !paid ? <p className="muted">Podrás entregar cuando el pago esté retenido.</p> : <form className="mini-form" onSubmit={e => submit(e, 'ship', { method, tracking })}>
+        {iSend && (mine ? <p><b>Lo tuyo:</b> {shipment(mine)}</p> : !paid ? <p className="muted">Podrás entregar cuando los pagos estén retenidos.</p> : <form className="mini-form" onSubmit={e => submit(e, 'ship', { method, tracking })}>
           {t.their_address && m.courier && <p><b>Enviar a:</b> {t.their_address}</p>}
-          <label>¿Cómo entregas lo tuyo?<select value={method} onChange={e => { setMethod(e.target.value as Method); setTracking('') }}>{Object.entries(METHODS).map(([k, x]) => <option key={k} value={k}>{x.name}</option>)}</select></label>
+          <p className="small">{DELIVERY[t.my_delivery!].own}</p>
+          <label>¿Cómo entregas lo tuyo?<select value={method} onChange={e => { setMethod(e.target.value as Method); setTracking('') }}>{Object.entries(METHODS).filter(([, x]) => !meetOnly || !x.courier).map(([k, x]) => <option key={k} value={k}>{x.name}</option>)}</select></label>
           <p className="muted small">{m.help} {m.url && <a href={m.url} target="_blank" rel="noopener noreferrer">Abrir {m.name}</a>}</p>
           {m.courier && !t.their_address && <p className="warn small">Falta que {name} indique su dirección.</p>}
           {m.courier && <label>{method === 'uber' ? 'Enlace de seguimiento' : 'Número de seguimiento'}<input value={tracking} onChange={e => setTracking(e.target.value)} maxLength={300} inputMode={method === 'uber' ? 'url' : 'text'} /></label>}
           <button className="btn" disabled={busy || !!t.dispute || (m.courier && (!t.their_address || tracking.trim().length < 4))}>{m.courier ? 'Ya lo envié' : 'Elegir entrega en persona'}</button></form>)}
+        {theySend && !theirs && <p className="small">{name} {DELIVERY[t.their_delivery!].other}</p>}
         {theySend && <p><b>De {name}:</b> {theirs ? shipment(theirs) : 'todavía no registra su entrega.'}</p>}
       </Step>
       <Step n={++n} title="Conformidad" done={t.i_done && t.they_done}>

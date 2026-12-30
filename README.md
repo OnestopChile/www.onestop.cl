@@ -84,5 +84,5 @@ Series posteriores a 2023 dependen de la lista manual; muchos juegos retro no ti
 - **Pagos:** no hay pasarela conectada. Fuera de producción los pagos son de prueba; en producción se rechazan. Retener dinero de terceros requiere un proveedor de pagos y revisión legal.
 - **Envíos:** cada persona contrata el envío y anota el seguimiento. Crear envíos desde la app requiere convenio con cada empresa.
 - **Notificaciones:** se muestran dentro de la app y en el teléfono mientras está abierta. Con la app cerrada falta configurar Firebase (Android) y Apple.
-- **Comisión y niveles:** `server/kinds.ts`. 10% base sobre el dinero; Tetris suma 5% y aparece en Novedades. A los 7 días sin problemas informados el trato se cierra solo. “Tetris” es marca registrada de terceros.
+- **Comisiones y niveles:** valores iniciales en `server/kinds.ts`; quien administra los cambia en `/admin` (`node scripts/admin.ts correo` da el acceso). Venta: 10% más el extra del nivel. Intercambio: 2,5% a cada parte sobre el valor de lo que recibe. Sin pasarela de pago, en producción no se pueden completar tratos con comisión. “Tetris” y “Kratos” son marcas de terceros.
 - **Problemas informados:** el pago queda retenido; se resuelve con `node scripts/resolver.ts <trato> liberar|devolver`.

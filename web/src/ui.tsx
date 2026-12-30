@@ -1,7 +1,7 @@
 import { useEffect, useRef, type ReactNode } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { AccessoryArt, ConsoleArt, GameArt } from './Art.tsx'
-import { net, CONDITION, clp, feeOf, useSession, type Kind, type Listing, type Proposal } from './lib.ts'
+import { net, CONDITION, clp, feeOf, useSession, type Money, type Kind, type Listing, type Proposal } from './lib.ts'
 
 const PATHS = {
   search: 'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14ZM16 16l5 5', shelf: 'M4 4h4v16H4zM10 4h4v16h-4zM16 5l4-1 1.5 15.5-4 .5z', plus: 'M12 4v16M4 12h16',
@@ -41,6 +41,18 @@ export function Item({ l, first }: { l: Listing; first?: boolean }) {
 export function FeeTable({ amount, rate }: { amount: number; rate: number }) {
   return <dl className="fee"><dt>{amount ? 'Monto' : 'Comisión Gms4All'}</dt><dd>{amount ? clp(amount) : `${rate}%`}</dd>
     {!!amount && <><dt>Comisión Gms4All ({rate}%)</dt><dd>−{clp(feeOf(amount, rate))}</dd><dt className="total">Recibes</dt><dd className="total">{clp(amount - feeOf(amount, rate))}</dd></>}</dl>
+}
+/** Lo que una persona paga y recibe en un trato, con la comisión a la vista. */
+export function MoneySummary({ m }: { m: Money }) {
+  if (!m.cash_out && !m.cash_in && !m.sale && !m.swap) return null
+  const pct = (n: number) => `${String(n).replace('.', ',')}%`
+  return <dl className="fee">
+    {m.cash_out > 0 && <><dt>Dinero que pones</dt><dd>{clp(m.cash_out)}</dd></>}
+    {m.cash_in > 0 && <><dt>Dinero que te pagan</dt><dd>{clp(m.cash_in)}</dd></>}
+    {m.sale > 0 && <><dt>Comisión por venta ({pct(m.sale_rate)})</dt><dd>{clp(m.sale)}</dd></>}
+    {m.swap > 0 && <><dt>Comisión por intercambio ({pct(m.swap_rate)})</dt><dd>{clp(m.swap)}</dd></>}
+    <dt className="total">Pagas tú</dt><dd className="total">{clp(m.pay)}</dd>
+    {m.cash_in > 0 && <><dt className="total">Recibes</dt><dd className="total">{clp(m.payout)}</dd></>}</dl>
 }
 export const Items = ({ items }: { items: Listing[] }) => <ul className="items">{items.map((l, i) => <Item key={l.id} l={l} first={!i} />)}</ul>
 

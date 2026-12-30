@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
-import { CHANGED, net, COMPLETE, CONDITION, api, deals, place, useApi, useSession, type Listing, type Profile } from '../lib.ts'
+import { CHANGED, net, COMPLETE, CONDITION, DELIVERY, api, clp, deals, place, useApi, useSession, type Listing, type Profile } from '../lib.ts'
 import { Cover, Empty, Err, Icon, Loading, Stars, Terms, ask } from '../ui.tsx'
 import { Wishes } from './Profile.tsx'
 
@@ -22,6 +22,8 @@ export function ListingPage() {
       <h1>{l.title}</h1>
       <p className="muted">{l.kind !== 'console' && `${p.name} · `}{CONDITION[l.condition]} · {COMPLETE[l.kind][l.completeness]}</p>
       <Terms l={l} />
+      {!l.accepts_money && !!l.price && <p className="muted small">Valor de referencia: {clp(l.price)}</p>}
+      <p className="muted small">{mine ? DELIVERY[l.delivery].own : `${l.user_name} ${DELIVERY[l.delivery].other}`}</p>
       {(l.i_want || l.they_want) && <p className="hit"><Icon n="heart" s={16} />{l.i_want ? 'Está en tu lista' : `${l.user_name} busca tu ${l.they_want}`}</p>}
       {l.description && <p className="pre">{l.description}</p>}
       {l.accepts_trade && l.wants && <p className="pre"><span className="muted">Busca a cambio:</span> {l.wants}</p>}

@@ -49,6 +49,7 @@ export function MyProfile() {
       <Err>{error}</Err>
       <div className="actions"><button className="btn">Guardar</button>{saved && <span role="status" className="ok">Guardado</span>}</div></form></details>
     {data && <Reviews list={data.reviews} />}
+    {!!me.admin && <Link className="btn" to="/admin">Panel de administración</Link>}
     <div className="actions"><button className="link" onClick={tour}>Ver el tutorial</button><button className="link" onClick={async () => { await api('/logout', 'POST'); await refresh() }}>Cerrar sesión</button></div>
   </>
 }
