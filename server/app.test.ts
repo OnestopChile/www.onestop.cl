@@ -610,6 +610,8 @@ test('contacto de soporte: se edita en el panel y aparece cuando el n√∫mero est√
   assert.equal((await ana('PUT', '/api/admin/settings', { support: 'a@b.cl' })).status, 403)
   assert.equal((await jefa('PUT', '/api/admin/settings', { support: 'cualquier cosa' })).status, 400)
   assert.equal((await jefa('PUT', '/api/admin/settings', { support: 'ayuda@gms4all.cl' })).status, 200)
+  assert.equal((await jefa('PUT', '/api/admin/settings', { support: '9 5555 0000' })).data.settings.support, '+56955550000')
+  assert.equal((await jefa('PUT', '/api/admin/settings', { support: 'ayuda@gms4all.cl' })).status, 200)
   const r = await client()('POST', '/api/register', data)
   assert.equal(r.status, 409)
   assert.equal(r.data.support, 'ayuda@gms4all.cl')

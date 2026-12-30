@@ -47,7 +47,9 @@ export function saveSettings(db: Db, me: number, b: Body) {
   if (b.support !== undefined) {
     const v = text(b, 'support', 'Contacto de soporte', 100)
     if (v && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v) && !/^\+?[\d\s().-]{8,20}$/.test(v)) throw bad('Escribe un correo o un número de WhatsApp')
-    next.support = v
+    // Un celular chileno sin +56 daría un enlace de WhatsApp que no abre.
+    const digits = v.replace(/[\s().-]/g, '')
+    next.support = v.includes('@') ? v : /^9\d{8}$/.test(digits) ? `+56${digits}` : /^569\d{8}$/.test(digits) ? `+${digits}` : v
     log(db, me, v ? `Cambió el contacto de soporte a ${v}` : 'Quitó el contacto de soporte')
   }
   if (b.holidays !== undefined) {
