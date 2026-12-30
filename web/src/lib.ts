@@ -31,12 +31,11 @@ export const IS_APP = IS_DEMO || import.meta.env.MODE === 'app'
 /** Demo compartida como enlace: corre en un marco sin historial ni almacenamiento propios. */
 export const IS_EMBED = IS_DEMO && import.meta.env.VITE_EMBED === '1'
 export const CHANGED = 'gms4all:cambio'
-/** En el ambiente de prueba, avisa al instante lo que hizo el otro teléfono. */
+/** Algo cambió en otra parte: la ficha abierta encima o, en el ambiente de prueba, el otro teléfono. */
 export function useRemoteChange(fn: () => unknown) {
   const last = useRef(fn)
   last.current = fn
   useEffect(() => {
-    if (!IS_EMBED) return
     const on = () => { last.current() }
     addEventListener(CHANGED, on); return () => removeEventListener(CHANGED, on)
   }, [])
@@ -86,6 +85,7 @@ export function useDebounced<T>(v: T, ms = 180) {
 
 export type Session = { me: Me | null; unread: number; refresh: () => Promise<void>; platforms: Platform[]; platform: (id: string) => Platform }
 export const SessionCtx = createContext<Session>(null!)
+export const TourCtx = createContext<() => void>(() => {})
 export const useSession = () => useContext(SessionCtx)
 
 export const clp = (n: number) => '$' + Math.round(n).toLocaleString('es-CL')

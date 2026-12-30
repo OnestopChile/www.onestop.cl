@@ -5,7 +5,7 @@ import { Choice, Cover, Empty, Err, Icon, Loading, Table, ask } from '../ui.tsx'
 import { Money } from './Publish.tsx'
 
 const Status = ({ t }: { t: { status: Trade['status']; my_turn: boolean } }) =>
-  <span className={`status ${t.my_turn ? 'turn' : t.status}`}>{t.my_turn ? 'Te toca responder' : t.status === 'pending' ? 'Esperando respuesta' : STATUS[t.status]}</span>
+  <span className={`status ${t.my_turn ? 'turn' : t.status}`}>{t.my_turn ? 'Te toca' : t.status === 'pending' ? 'Esperando' : STATUS[t.status]}</span>
 
 export function TradesPage() {
   const { me, unread } = useSession()
@@ -13,16 +13,19 @@ export function TradesPage() {
   useEffect(() => { reload() }, [unread])
   if (!data) return error ? <Err>{error}</Err> : <Loading />
   if (!data.length) return <Empty title="Aún no tienes tratos"><p>Haz una oferta por algo que te guste, o publica y espera las tuyas.</p><Link className="btn" to="/">Explorar</Link></Empty>
-  const groups: [string, TradeRow[]][] = [['Te toca responder', data.filter(t => t.my_turn)], ['En curso', data.filter(t => !t.my_turn && ['pending', 'accepted'].includes(t.status))], ['Cerrados', data.filter(t => ['rejected', 'cancelled', 'completed'].includes(t.status))]]
-  return <><h1>Tratos</h1>{groups.filter(g => g[1].length).map(([title, list]) => <section key={title}><h2>{title}</h2><ul className="trades">{list.map(t =>
-    <li key={t.id}><Link to={`/tratos/${t.id}`} className={t.unread ? 'unread' : ''}><header><b>{t.other_name}</b><Status t={t} /><small>{ago(t.last_at)}</small></header><Table p={t.proposal} me={me!.id} other={t.other_name} link={false} /></Link></li>)}</ul></section>)}</>
+  const groups: [string, TradeRow[]][] = [['Te toca', data.filter(t => t.my_turn)], ['En curso', data.filter(t => !t.my_turn && ['pending', 'accepted'].includes(t.status))], ['Cerrados', data.filter(t => ['rejected', 'cancelled', 'completed'].includes(t.status))]]
+  return <><h1>Tratos</h1>{groups.filter(g => g[1].length).map(([title, list]) => <section key={title}><h2>{title}</h2><ul className="items trades">{list.map(t => {
+    const mine = t.proposal.items.filter(i => i.user_id === me!.id), theirs = t.proposal.items.filter(i => i.user_id !== me!.id)
+    return <li key={t.id}><Link to={`/tratos/${t.id}`} className={`item ${t.unread ? 'unread' : ''}`}><span className="pair">{[theirs[0], mine[0]].filter(Boolean).map(l => <Cover key={l.id} l={l} />)}</span>
+      <span className="name"><b>{t.other_name}</b><small>{theirs[0]?.title ?? clp(t.proposal.cash)}{theirs.length > 1 && ` +${theirs.length - 1}`}</small></span><span className="end"><small>{ago(t.last_at)}</small>{t.unread && <i className="dot" aria-label="Con novedades" />}</span></Link></li> })}</ul></section>)}</>
 }
 
 // ---------- Armar oferta o contraoferta ----------
 type Offer = { items: number[]; cash: number; cash_from: 'me' | 'them' | null; message: string }
 function Shelf({ list, picked, locked, onToggle }: { list: Listing[]; picked: number[]; locked?: number; onToggle: (id: number) => void }) {
+  const { platform } = useSession()
   return <ul className="shelf">{list.map(l => <li key={l.id}><label className={picked.includes(l.id) ? 'on' : ''}>
-    <input type="checkbox" checked={picked.includes(l.id)} disabled={l.id === locked} onChange={() => onToggle(l.id)} /><Cover l={l} size="sm" /><span><b>{l.title}</b><small>{CONDITION[l.condition]}{l.i_want && ' · Está en tu lista'}</small></span></label></li>)}</ul>
+    <input type="checkbox" checked={picked.includes(l.id)} disabled={l.id === locked} onChange={() => onToggle(l.id)} /><Cover l={l} size="sm" /><span><b>{l.title}</b><small>{platform(l.platform).short} · {CONDITION[l.condition]}{l.i_want && ' · En tu lista'}</small></span></label></li>)}</ul>
 }
 function Builder({ mine, theirs, other, initial, locked, noItems, needItems, submit, onSend }: {
   mine: Listing[]; theirs: Listing[]; other: string; initial: Offer; locked?: number; noItems?: boolean; needItems?: boolean; submit: string; onSend: (o: Offer) => Promise<void>
@@ -35,15 +38,15 @@ function Builder({ mine, theirs, other, initial, locked, noItems, needItems, sub
     e.preventDefault(); setBusy(true); setError('')
     try { await onSend({ ...o, cash, cash_from: cash ? o.cash_from : null }) } catch (err) { setError((err as Error).message); setBusy(false) }
   }
-  const theirShelf = <section key="t"><h2>De {other}</h2><p className="muted">{locked ? 'Puedes sumar otras cosas que tenga publicadas.' : 'Marca lo que quieres recibir. Puedes pedir más de lo que te ofreció.'}</p>
+  const theirShelf = <section key="t"><h2>De {other}</h2>
     {theirs.length ? <Shelf list={theirs} picked={o.items} locked={locked} onToggle={toggle} /> : <p className="muted">No tiene nada disponible ahora.</p>}</section>
-  const myShelf = <section key="m"><h2>De tu repisa</h2>{noItems ? <p className="note">{other} solo acepta dinero por esta publicación.</p>
-    : <>{mine.length ? <Shelf list={mine} picked={o.items} onToggle={toggle} /> : <p className="muted">No tienes nada publicado para ofrecer.</p>}<Link className="link" to="/publicar">Publicar otro juego o consola</Link></>}</section>
+  const myShelf = <section key="m"><h2>Tuyo</h2>{noItems ? <p className="note">{other} solo acepta dinero por esta publicación.</p>
+    : <>{mine.length ? <Shelf list={mine} picked={o.items} onToggle={toggle} /> : <p className="muted">No tienes nada publicado para ofrecer.</p>}<Link className="link" to="/publicar">Publicar otro</Link></>}</section>
   return <form className="form builder" onSubmit={send}>
     <div className="sticky"><Table p={{ items: [...mine, ...theirs].filter(l => o.items.includes(l.id)), cash, cash_from: cash ? (o.cash_from === 'me' ? me!.id : -1) : null }} me={me!.id} other={other} link={false} /></div>
     {locked ? [myShelf, theirShelf] : [theirShelf, myShelf]}
     <section><h2>Dinero</h2>
-      <Choice label="¿Alguien pone dinero?" value={o.cash_from ?? 'no'} options={[['no', 'Nadie'], ['me', 'Yo pago'], ['them', `${other} paga`]]} onChange={v => set({ ...o, cash_from: v === 'no' ? null : v })} />
+      <Choice label="¿Alguien suma dinero?" value={o.cash_from ?? 'no'} options={[['no', 'Nadie'], ['me', 'Yo pago'], ['them', `${other} paga`]]} onChange={v => set({ ...o, cash_from: v === 'no' ? null : v })} />
       {o.cash_from && <Money label="Monto" value={o.cash} onChange={n => set({ ...o, cash: n ?? 0 })} />}
       {needItems && <p className="muted small">{other} busca cambios: el dinero solo puede acompañar a un juego o consola.</p>}</section>
     <label>Mensaje (opcional)<textarea rows={2} maxLength={600} value={o.message} onChange={e => set({ ...o, message: e.target.value })} placeholder="Está impecable, lo jugué una vez…" /></label>
@@ -76,7 +79,7 @@ export function CounterPage() {
   if (!t || !them || !mine) return <Loading />
   if (t.status !== 'pending') return <Empty title="Este trato ya no está abierto"><Link className="btn" to={`/tratos/${id}`}>Ver el trato</Link></Empty>
   const p = t.proposals.at(-1)!, gone = p.items.filter(i => i.status !== 'active')
-  return <><Link className="back" to={`/tratos/${id}`}><Icon n="back" s={18} />Trato con {t.other.name}</Link><h1>{t.my_turn ? 'Pide más o cambia el trato' : 'Mejora tu propuesta'}</h1>
+  return <><Link className="back" to={`/tratos/${id}`}><Icon n="back" s={18} />Trato con {t.other.name}</Link><h1>{t.my_turn ? 'Pide más' : 'Mejora tu propuesta'}</h1>
     {gone.length > 0 && <p className="note">Ya no está disponible y lo quitamos: {gone.map(g => g.title).join(', ')}.</p>}
     <Builder mine={active(mine)} theirs={active(them)} other={t.other.name} submit={t.my_turn ? 'Enviar contraoferta' : 'Enviar nueva propuesta'}
       initial={{ items: p.items.filter(i => i.status === 'active').map(i => i.id), cash: p.cash, cash_from: p.cash_from ? (p.cash_from === me!.id ? 'me' : 'them') : null, message: '' }}
@@ -109,21 +112,21 @@ export function TradePage() {
   const open = t.status === 'pending' || t.status === 'accepted'
   return <div className="trade">
     <Link className="back" to="/tratos"><Icon n="back" s={18} />Tratos</Link>
-    <h1>Trato con <Link to={`/u/${t.other.id}`}>{name}</Link></h1>
+    <h1><Link to={`/u/${t.other.id}`}>{name}</Link></h1>
     <p><Status t={t} /> {place(t.other) && <span className="muted small">{place(t.other)}</span>}</p>
     <div className="deal"><Table p={p} me={me!.id} other={name} />{p.message && <p className="pre quote">{p.author_id === me!.id ? 'Tú' : name}: {p.message}</p>}</div>
     <Err>{err}</Err>
     {t.my_turn && <div className="actions main">
       <button className="btn cta" disabled={busy} onClick={() => act('accept', { proposal_id: p.id, ack_edited: ack })}>{ack ? 'Lo revisé, aceptar igual' : 'Aceptar trato'}</button>
-      <Link className="btn" to="contraoferta">Pedir más</Link>
+      <Link className="btn" data-tour="pedir" to="contraoferta">Pedir más</Link>
       <button className="btn ghost" disabled={busy} onClick={async () => { if (await ask('¿Rechazar esta propuesta? El trato se cierra.', 'Rechazar')) act('close') }}>Rechazar</button></div>}
     {t.status === 'pending' && !t.my_turn && <div className="actions main"><Link className="btn ghost" to="contraoferta">Mejorar mi propuesta</Link><button className="btn ghost" disabled={busy} onClick={async () => { if (await ask('¿Retirar tu propuesta? El trato se cierra.', 'Retirar')) act('close') }}>Retirar</button></div>}
-    {t.status === 'accepted' && <div className="note"><b>¡Hay trato!</b> Coordinen abajo dónde juntarse o cómo enviarlo. El dinero se paga directamente entre ustedes: la app no lo procesa. Prefieran un lugar público y prueben todo antes de despedirse.
+    {t.status === 'accepted' && <div className="note"><b>¡Hay trato!</b> Coordinen por mensaje. El dinero se paga directo entre ustedes, no por la app. Júntense en un lugar público y prueben todo.
       <div className="actions">{t.i_done ? <span>Confirmaste. Falta que {name} confirme.</span> : <button className="btn cta" disabled={busy} onClick={async () => { if (await ask('Confirma solo si ya tienes todo en tus manos.', 'Sí, lo tengo')) act('complete') }}>Ya recibí lo mío</button>}
         <button className="btn ghost" disabled={busy} onClick={async () => { if (await ask('¿Cancelar el trato? Las publicaciones vuelven a quedar disponibles.', 'Cancelar trato')) act('close') }}>Cancelar trato</button></div></div>}
     {t.status === 'completed' && !t.i_rated && <Rate name={name} onSend={b => act('rating', b)} />}
-    <section><h2>Conversación</h2><ol className="feed">{feed.map(f => 'p' in f && f.p
-      ? <li key={f.k} className="ev"><b>{f.p.author_id === me!.id ? 'Tú' : name}</b> {f.n === 0 ? (f.p.author_id === me!.id ? 'hiciste' : 'hizo') + ' la primera oferta' : (f.p.author_id === me!.id ? 'enviaste' : 'envió') + ' una nueva propuesta'}: {summary(f.p, me!.id)}{f.p.message && f.p !== p && <> “{f.p.message}”</>} <small>{ago(f.at)}</small></li>
+    <section><h2>Mensajes</h2><ol className="feed">{feed.map(f => 'p' in f && f.p
+      ? <li key={f.k} className="ev"><b>{f.p.author_id === me!.id ? 'Tú' : name}</b> {f.n === 0 ? (f.p.author_id === me!.id ? 'hiciste' : 'hizo') + ' la primera oferta' : (f.p.author_id === me!.id ? 'enviaste' : 'envió') + ' una nueva propuesta'}: {summary(f.p, me!.id)}{f.p.message && f.p !== p && <> “{f.p.message}”</>} <small>· {ago(f.at)}</small></li>
       : 'm' in f && f.m ? f.m.kind === 'event' ? <li key={f.k} className="ev">{f.m.body === 'completed' ? 'Trato completado' : f.m.user_id === me!.id ? EVENT[f.m.body]?.[0] : `${name} ${EVENT[f.m.body]?.[1]}`} <small>{ago(f.at)}</small></li>
         : <li key={f.k} className={`msg ${f.m.user_id === me!.id ? 'mine' : ''}`}><p className="pre">{f.m.body}</p><small>{ago(f.at)}</small></li> : null)}</ol>
       {(open || t.status === 'completed') && <form className="say" onSubmit={say}><input value={text} onChange={e => setText(e.target.value)} maxLength={1000} aria-label={`Mensaje para ${name}`} placeholder={`Escríbele a ${name}`} /><button className="btn" disabled={busy || !text.trim()}>Enviar</button></form>}<div ref={end} /></section>

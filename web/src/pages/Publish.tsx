@@ -2,7 +2,7 @@ import { useEffect, useState, type FormEvent } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { GameList, PlatformList } from '../Picker.tsx'
 import { net, COMPLETE, CONDITION, api, useSession, type Listing } from '../lib.ts'
-import { Choice, Empty, Err, Icon, Loading } from '../ui.tsx'
+import { Choice, Cover, Empty, Err, Icon, Loading } from '../ui.tsx'
 
 /** Reduce la foto y de paso elimina sus metadatos (ubicación incluida). */
 async function shrink(file: File): Promise<Blob> {
@@ -45,27 +45,29 @@ export function Publish() {
     <h1>{id ? 'Editar publicación' : 'Publicar'}</h1>
     <Choice label="¿Qué tienes?" value={d.kind} options={[['game', 'Un juego'], ['console', 'Una consola']]} onChange={kind => up({ kind, game_id: null, title: '', completeness: '' })} />
 
-    {!p ? <><h2>{d.kind === 'game' ? '¿De qué consola es?' : '¿Qué consola?'}</h2><PlatformList types={false} onPick={x => { up({ platform: x.id, title: '', game_id: null }); window.scrollTo(0, 0) }} /></>
-      : <div className="picked" style={{ '--pc': p.color } as React.CSSProperties}><span><small>Consola</small><b>{p.name}</b></span><button type="button" className="mini" onClick={() => up({ platform: '', title: '', game_id: null })}>Cambiar</button></div>}
+    {!p ? <><h2>{d.kind === 'game' ? '¿De qué consola es?' : '¿Qué consola?'}</h2><PlatformList onPick={x => { up({ platform: x.id, title: '', game_id: null }); window.scrollTo(0, 0) }} /></>
+      : <div className="picked"><Cover l={{ platform: p.id, title: p.name, kind: 'console' }} /><span className="name"><b>{p.name}</b><small>Consola</small></span><button type="button" className="link" onClick={() => up({ platform: '', title: '', game_id: null })}>Cambiar</button></div>}
 
     {p && d.kind === 'game' && (d.title
-      ? <div className="picked" style={{ '--pc': p.color } as React.CSSProperties}><span><small>Juego</small><b>{d.title}</b></span><button type="button" className="mini" onClick={() => up({ title: '', game_id: null })}>Cambiar</button></div>
-      : <><h2>¿Qué juego?</h2><GameList platform={p} custom={title => up({ title, game_id: null })} row={g => <button type="button" className="row pick" onClick={() => up({ title: g.title, game_id: g.id })}><b>{g.title}</b>{g.year && <small>{g.year}</small>}</button>} /></>)}
+      ? <div className="picked"><Cover l={{ platform: p.id, title: d.title, kind: 'game' }} /><span className="name"><b>{d.title}</b><small>Juego</small></span><button type="button" className="link" onClick={() => up({ title: '', game_id: null })}>Cambiar</button></div>
+      : <><h2>¿Qué juego?</h2><GameList platform={p} custom={title => up({ title, game_id: null })} onPick={g => up({ title: g.title, game_id: g.id })} /></>)}
     {p && d.kind === 'console' && p.models.length > 0 && <Choice label="Modelo" value={d.title} options={p.models.map(m => [m, m])} onChange={title => up({ title })} />}
 
     {ready && <>
-      <Choice label="Estado" value={d.condition} options={Object.entries(CONDITION)} onChange={condition => up({ condition })} />
-      <Choice label="Qué incluye" value={d.completeness} options={Object.entries(COMPLETE[d.kind])} onChange={completeness => up({ completeness })} />
       <fieldset><legend>Fotos</legend><div className="photos">
         {d.photos.map((n, i) => <div key={n} className="photo"><img src={net.photo(n)} alt={`Foto ${i + 1}`} /><button type="button" aria-label={`Quitar foto ${i + 1}`} onClick={() => up({ photos: d.photos.filter(x => x !== n) })}><Icon n="x" s={16} /></button></div>)}
         {d.photos.length < 6 && <label className="photo add"><Icon n="camera" s={28} /><span>{uploading ? 'Subiendo…' : 'Agregar'}</span><input type="file" accept="image/*" multiple disabled={!!uploading} onChange={e => { addPhotos(e.target.files); e.target.value = '' }} /></label>}
-      </div><small className="muted">Hasta 6. Muestra la carátula y el disco o cartucho.</small></fieldset>
-      <label>Descripción<textarea rows={3} maxLength={1500} value={d.description} onChange={e => up({ description: e.target.value })} placeholder="Rayones, edición, región, accesorios…" /></label>
+      </div><small className="muted">La primera es la que se ve en la lista. Hasta 6.</small></fieldset>
+      <Choice label="Estado" value={d.condition} options={Object.entries(CONDITION)} onChange={condition => up({ condition })} />
+      <Choice label="Qué incluye" value={d.completeness} options={Object.entries(COMPLETE[d.kind])} onChange={completeness => up({ completeness })} />
       <fieldset><legend>¿Qué aceptas?</legend>
         <label className="check"><input type="checkbox" checked={d.accepts_trade} onChange={e => up({ accepts_trade: e.target.checked })} />Cambio por juegos o consolas</label>
         <label className="check"><input type="checkbox" checked={d.accepts_money} onChange={e => up({ accepts_money: e.target.checked })} />Dinero</label></fieldset>
-      {d.accepts_money && <Money label="Precio de referencia (opcional)" value={d.price} onChange={price => up({ price })} />}
-      {d.accepts_trade && <label>¿Qué te gustaría recibir?<textarea rows={2} maxLength={500} value={d.wants} onChange={e => up({ wants: e.target.value })} placeholder="RPG de Switch, algún Zelda, un control de PS5…" /></label>}
+      {d.accepts_money && <Money label="Precio (opcional)" value={d.price} onChange={price => up({ price })} />}
+      <details open={!!id}><summary>Agregar detalles (opcional)</summary><div>
+        <label>Descripción<textarea rows={3} maxLength={1500} value={d.description} onChange={e => up({ description: e.target.value })} placeholder="Rayones, edición, región, accesorios…" /></label>
+        {d.accepts_trade && <label>¿Qué te gustaría recibir?<textarea rows={2} maxLength={500} value={d.wants} onChange={e => up({ wants: e.target.value })} placeholder="RPG de Switch, algún Zelda, un control de PS5…" /></label>}
+      </div></details>
       <Err>{error}</Err>
       <button className="btn cta" disabled={busy || !!uploading}>{id ? 'Guardar cambios' : 'Publicar'}</button>
     </>}

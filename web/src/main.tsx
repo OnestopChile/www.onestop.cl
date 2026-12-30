@@ -4,8 +4,9 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { BrowserRouter, MemoryRouter, Link, NavLink, Navigate, Outlet, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import { App as NativeApp } from '@capacitor/app'
-import { IS_APP, IS_DEMO, IS_EMBED, SessionCtx, api, setToken, useRemoteChange, useSession, type Me, type Platform } from './lib.ts'
-import { Empty, Icon, Loading } from './ui.tsx'
+import { IS_APP, IS_DEMO, IS_EMBED, SessionCtx, TourCtx, api, setToken, useRemoteChange, useSession, type Me, type Platform } from './lib.ts'
+import { Guide, enterTour, firstRun, leaveTour } from './Tour.tsx'
+import { Empty, Icon, Loading, Sheet } from './ui.tsx'
 import { Catalog } from './pages/Catalog.tsx'
 import { Explore } from './pages/Explore.tsx'
 import { ListingPage } from './pages/Listing.tsx'
@@ -16,9 +17,13 @@ import { CounterPage, OfferPage, TradePage, TradesPage } from './pages/Trades.ts
 
 const UNKNOWN: Platform = { id: '', name: 'Consola', short: '?', maker: '', year: 0, type: '', color: '#444', models: [], alias: '', games: 0 }
 
-const Router = IS_EMBED ? MemoryRouter : BrowserRouter
-
-function App() {
+/** Muestra el tutorial la primera vez y después la app. */
+function Root() {
+  const [tour, setTour] = useState(() => { const t = firstRun(); if (t) enterTour(); return t })
+  return <TourCtx value={() => { enterTour(); setTour(true) }}><App key={String(tour)} onTourEnd={tour ? () => { leaveTour(); setTour(false) } : undefined} /></TourCtx>
+}
+function App({ onTourEnd }: { onTourEnd?: () => void }) {
+  const Router = IS_EMBED || onTourEnd ? MemoryRouter : BrowserRouter
   const [s, set] = useState<{ me: Me | null; unread: number } | null>(null)
   const [platforms, setPlatforms] = useState<Platform[] | null>(null)
   const [failed, setFailed] = useState(false)
@@ -35,7 +40,14 @@ function App() {
   if (failed) return <Empty title="No pudimos conectar"><button className="btn" onClick={boot}>Reintentar</button></Empty>
   if (!s || !platforms) return <Loading />
   return <SessionCtx value={{ ...s, refresh, platforms, platform: id => byId.get(id) ?? UNKNOWN }}>
-    <Router><Routes><Route element={<Shell />}>
+    <Router><Screens />{onTourEnd && <Guide onEnd={onTourEnd} />}</Router>
+  </SessionCtx>
+}
+function Screens() {
+  // Al abrir una publicación desde una lista, la lista queda debajo.
+  const loc = useLocation(), bg = loc.state?.bg
+  return <>
+    <Routes location={bg ?? loc}><Route element={<Shell />}>
       <Route index element={<Explore />} />
       <Route path="catalogo/:platform?" element={<Catalog />} />
       <Route path="p/:id" element={<ListingPage />} />
@@ -51,8 +63,9 @@ function App() {
         <Route path="perfil" element={<MyProfile />} />
       </Route>
       <Route path="*" element={<Empty title="Esta página no existe"><Link className="btn" to="/">Ir a explorar</Link></Empty>} />
-    </Route></Routes></Router>
-  </SessionCtx>
+    </Route></Routes>
+    {bg && <Routes><Route path="p/:id" element={<Sheet label="Detalle"><ListingPage /></Sheet>} /><Route path="*" element={null} /></Routes>}
+  </>
 }
 function Private() {
   const { me } = useSession(), loc = useLocation()
@@ -62,13 +75,13 @@ function Shell() {
   const { unread, me, refresh } = useSession(), nav = useNavigate(), { pathname } = useLocation()
   useEffect(() => { window.scrollTo(0, 0) }, [pathname])
   return <>
-    {IS_DEMO && <div className="demo"><span>Demo con datos de ejemplo</span><label>Eres <select aria-label="Cambiar de persona" value={me?.id ?? ''} onChange={async e => { setToken(e.target.value); await refresh(); nav('/tratos') }}>
-      {!me && <option value="">nadie</option>}{me && me.id > 3 && <option value={me.id}>{me.name}</option>}<option value="1">Cata</option><option value="2">Nico</option><option value="3">Javi</option></select></label></div>}
-    <header className="top"><Link to="/" className="brand"><Icon n="swap" s={24} />Gms4All</Link>
+    <header className="top"><Link to="/" className="brand"><Icon n="swap" s={22} />Gms4All</Link>
+      {IS_DEMO && <select className="who" aria-label="Demo: cambiar de persona" value={me?.id ?? ''} onChange={async e => { setToken(e.target.value); await refresh(); nav('/tratos') }}>
+        {!me && <option value="">Sin sesión</option>}{me && me.id > 3 && <option value={me.id}>{me.name}</option>}<option value="1">Cata</option><option value="2">Nico</option><option value="3">Javi</option></select>}
       <nav aria-label="Principal">
         <NavLink to="/" end><Icon n="search" /><span>Explorar</span></NavLink>
-        <NavLink to="/catalogo"><Icon n="shelf" /><span>Catálogo</span></NavLink>
-        <NavLink to="/publicar" className="pub"><Icon n="plus" /><span>Publicar</span></NavLink>
+        <NavLink to="/catalogo"><Icon n="shelf" /><span>Consolas</span></NavLink>
+        <NavLink to="/publicar" className="pub" data-tour="publicar"><Icon n="plus" s={24} /><span>Publicar</span></NavLink>
         <NavLink to="/tratos"><Icon n="swap" /><span>Tratos</span>{unread > 0 && <i className="badge" aria-label={`${unread} con novedades`}>{unread}</i>}</NavLink>
         <NavLink to="/perfil"><Icon n="user" /><span>Perfil</span></NavLink>
       </nav></header>
@@ -83,6 +96,6 @@ async function start() {
     root.render(<Loading />)
     await (await import('./demo/demo.ts')).startDemo()
   }
-  root.render(<App />)
+  root.render(<Root />)
 }
 start()

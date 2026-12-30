@@ -1,25 +1,23 @@
 import { useEffect, useMemo, useState } from 'react'
 import { api, fold, useDebounced, useSession, type Game, type Platform } from './lib.ts'
-import { Err } from './ui.tsx'
+import { Cover, Err } from './ui.tsx'
 
-export function PlatformList({ onPick, types = true }: { onPick: (p: Platform) => void; types?: boolean }) {
+export function PlatformList({ onPick }: { onPick: (p: Platform) => void }) {
   const { platforms } = useSession()
-  const [q, setQ] = useState(''), [type, setType] = useState('')
+  const [q, setQ] = useState('')
   const groups = useMemo(() => {
     const words = fold(q).split(/\s+/).filter(Boolean)
-    const hit = platforms.filter(p => (!type || p.type === type) && words.every(w => fold(`${p.name} ${p.short} ${p.maker} ${p.alias} ${p.models.join(' ')}`).includes(w)))
+    const hit = platforms.filter(p => words.every(w => fold(`${p.name} ${p.short} ${p.maker} ${p.alias} ${p.models.join(' ')}`).includes(w)))
     const order = ['Sony', 'Nintendo', 'Microsoft', 'Sega']
     const by = new Map<string, Platform[]>()
     for (const p of hit) by.set(p.maker, [...(by.get(p.maker) ?? []), p])
     return [...by].sort(([a], [b]) => (order.indexOf(a) + 1 || 9) - (order.indexOf(b) + 1 || 9))
-  }, [platforms, q, type])
+  }, [platforms, q])
   return <div className="picker">
-    <input type="search" placeholder="Busca una consola: PS2, Super Nintendo, Saturn…" aria-label="Buscar consola" value={q} onChange={e => setQ(e.target.value)} />
-    {types && <div className="chips scroll">{[['', 'Todas'], ['sobremesa', 'De sobremesa'], ['portátil', 'Portátiles'], ['híbrida', 'Híbridas'], ['computador', 'Computadores']].map(([v, t]) =>
-      <button type="button" key={v} className={`chip ${type === v ? 'on' : ''}`} aria-pressed={type === v} onClick={() => setType(v)}>{t}</button>)}</div>}
-    {groups.map(([maker, list]) => <section key={maker} className="maker"><h3>{maker}</h3><div className="spines">{list.map(p =>
-      <button type="button" key={p.id} className="spine" style={{ '--pc': p.color } as React.CSSProperties} onClick={() => onPick(p)}>
-        <b>{p.name}</b><small>{p.year}{p.games > 0 && ` · ${p.games.toLocaleString('es-CL')} juegos`}</small></button>)}</div></section>)}
+    <input type="search" placeholder="Buscar consola" aria-label="Buscar consola" value={q} onChange={e => setQ(e.target.value)} />
+    {groups.map(([maker, list]) => <section key={maker} className="maker"><h2>{maker}</h2><ul className="items">{list.map(p =>
+      <li key={p.id}><button type="button" className="item" onClick={() => onPick(p)}><Cover l={{ platform: p.id, title: p.name, kind: 'console' }} />
+        <span className="name"><b>{p.name}</b><small>{p.year}</small></span></button></li>)}</ul></section>)}
     {!groups.length && <p className="muted">No encontramos esa consola. Prueba con otro nombre.</p>}
   </div>
 }
@@ -42,15 +40,16 @@ export function useGames(platform: string, q: string) {
   return { ...s, loading: s.key !== key, query, loadMore: more }
 }
 
-export function GameList({ platform, row, custom }: { platform: Platform; row: (g: Game) => React.ReactNode; custom?: (title: string) => void }) {
+export function GameList({ platform, onPick, end, custom }: { platform: Platform; onPick: (g: Game) => void; end?: (g: Game) => React.ReactNode; custom?: (title: string) => void }) {
   const [q, setQ] = useState('')
   const r = useGames(platform.id, q)
   return <div className="picker">
-    <input type="search" autoFocus placeholder={`Busca un juego de ${platform.short}`} aria-label={`Buscar juego de ${platform.name}`} value={q} onChange={e => setQ(e.target.value)} />
+    <input type="search" placeholder={`Buscar juego de ${platform.short}`} aria-label={`Buscar juego de ${platform.name}`} value={q} onChange={e => setQ(e.target.value)} />
     <Err>{r.error}</Err>
-    <ul className="rows" aria-busy={r.loading}>{r.games.map(g => <li key={g.id}>{row(g)}</li>)}</ul>
+    <ul className="items" aria-busy={r.loading}>{r.games.map(g => <li key={g.id}><button type="button" className="item" onClick={() => onPick(g)}><Cover l={{ ...g, kind: 'game' }} />
+      <span className="name"><b>{g.title}</b><small>{platform.short}{g.year && ` · ${g.year}`}</small></span></button>{end?.(g)}</li>)}</ul>
     {!r.loading && !r.games.length && !r.error && <p className="muted">{r.query ? `No hay “${r.query}” en ${platform.name}.` : 'Todavía no tenemos la lista de juegos de esta consola.'}</p>}
-    {r.more && <button type="button" className="btn ghost" onClick={r.loadMore}>Ver más juegos</button>}
+    {r.more && <button type="button" className="btn ghost" onClick={r.loadMore}>Ver más</button>}
     {custom && r.query.length > 1 && !r.loading && <button type="button" className="link" onClick={() => custom(r.query)}>¿No aparece? Usar “{r.query}” igual</button>}
   </div>
 }

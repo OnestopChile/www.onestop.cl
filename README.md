@@ -28,6 +28,7 @@ npm run typecheck
 - `android/`, `ios/`: proyectos nativos (Capacitor). Muestran la misma interfaz de `web/`.
 - `server/`: API (Hono) y SQLite incluido en Node. `trades.ts` tiene las reglas de negociación.
 - `web/`: interfaz (React y Vite).
+- `web/src/Art.tsx`: ilustraciones propias para lo que no tiene foto. `web/src/Tour.tsx`: tutorial del primer uso; señala los elementos con `data-tour`.
 - `data/catalog.tsv.gz`: catálogo de juegos. `server/platforms.ts`: consolas y modelos.
 
 ## App instalable
