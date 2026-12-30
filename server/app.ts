@@ -10,7 +10,7 @@ import * as trades from './trades.ts'
 
 type Env = { Variables: { me: number | null } }
 export type Photos = { save(name: string, data: Uint8Array<ArrayBuffer>): Promise<void>; read(name: string): Promise<Uint8Array<ArrayBuffer> | null>; has(name: string): boolean }
-type Options = { photos: Photos; secureCookies: boolean; clientIp?: (c: Context) => string }
+type Options = { photos: Photos; secureCookies: boolean; clientIp?: (c: Context) => string; counts?: Map<string, number> }
 const COOKIE = 'sesion'
 // Orígenes de la app instalada (Android y iPhone). Usan token en vez de cookie.
 const APP_ORIGINS = ['https://localhost', 'capacitor://localhost']
@@ -122,7 +122,7 @@ export function createApp(db: Db, opt: Options) {
   }))
 
   // ----- Catálogo -----
-  const counts = new Map(db.all('SELECT platform, count(*) AS n FROM games GROUP BY platform').map(r => [r.platform, r.n]))
+  const counts = opt.counts ?? new Map<string, number>(db.all('SELECT platform, count(*) AS n FROM games GROUP BY platform').map(r => [r.platform, r.n]))
   const catalog = platforms.map(p => ({ ...p, games: counts.get(p.id) ?? 0 }))
   app.get('/api/platforms', c => { c.header('Cache-Control', 'public, max-age=3600'); return c.json(catalog) })
   app.get('/api/games', c => {

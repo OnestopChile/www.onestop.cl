@@ -5,9 +5,7 @@
 <title>Gms4All, ambiente de prueba</title>
 <meta name="claude:search" content="Ambiente de prueba de Gms4All, una app para intercambiar juegos físicos y consolas. Muestra dos teléfonos conectados entre sí, uno por persona, para publicar, ofertar, pedir más y aceptar tratos viendo ambos lados. Fondo amarillo con teléfonos oscuros. En un celular se ve la app a pantalla completa.">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<link rel="icon" href="./icon.svg" type="image/svg+xml">
-<style>
-@font-face { font-family: Archivo; src: url(./FUENTE) format('woff2'); font-weight: 100 900; font-stretch: 62% 125% }
+<style id="marco">
 * { box-sizing: border-box; min-width: 0 }
 html { color-scheme: light }
 body { margin: 0; background: #ffd400; color: #12151c; font: 16px/1.5 Archivo, system-ui, sans-serif }
@@ -17,7 +15,7 @@ h1 { margin: 0; font-size: 1.45rem; font-weight: 850; font-stretch: 118%; line-h
 .seg { display: flex; background: #12151c; border-radius: 10px; padding: 3px }
 button { font: inherit; font-weight: 650; font-size: .92rem; min-height: 40px; padding: 0 13px; border: 0; border-radius: 8px; background: none; color: #fff; cursor: pointer }
 button[aria-pressed=true] { background: #fff; color: #12151c }
-#reset { background: #fff; color: #12151c; min-height: 46px; border-radius: 10px }
+#reset, #una { background: #fff; color: #12151c; min-height: 46px; border-radius: 10px }
 :focus-visible { outline: 3px solid #1f4fd8; outline-offset: 2px }
 #stage { display: flex; justify-content: center; gap: 36px; padding: 6px 20px 34px }
 .phone { flex: none; background: #12151c; border-radius: 44px; padding: 11px }
@@ -28,16 +26,13 @@ h2 { margin: 0 auto 18px; max-width: 1080px; font-size: 1.5rem; font-weight: 800
 ol { margin: 0 auto; padding: 0; max-width: 1080px; list-style: none; display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 22px 30px }
 li b { display: block; font-size: 1.05rem; color: #ffd400 }
 section p { max-width: 1080px; margin: 26px auto 0; color: #b9c0cc }
-@media (max-width: 639px) {
-  header, section { display: none }
-  #stage, .phone { display: block; padding: 0; border-radius: 0; background: none }
-  .phone + .phone { display: none }
-  .screen { border-radius: 0; width: 100% !important; height: 100dvh !important }
-  iframe { width: 100% !important; height: 100% !important; transform: none !important }
-}
+#estado { padding: 14vh 24px; max-width: 34em; margin: auto; font-size: 1.15rem; font-weight: 600; overflow-wrap: anywhere }
+[hidden] { display: none !important }
 </style>
 </head>
 <body>
+<p id="estado" role="status">Abriendo Gms4All… Puede tardar unos segundos.</p>
+<div id="ambiente" hidden>
 <header>
   <h1>Gms4All, ambiente de prueba</h1>
   <div class="tools">
@@ -50,6 +45,7 @@ section p { max-width: 1080px; margin: 26px auto 0; color: #b9c0cc }
       <button data-look="light" aria-pressed="true">Claro</button>
       <button data-look="dark" aria-pressed="false">Oscuro</button>
     </div>
+    <button id="una">Ver sin marco</button>
     <button id="reset">Empezar de nuevo</button>
   </div>
 </header>
@@ -64,31 +60,60 @@ section p { max-width: 1080px; margin: 26px auto 0; color: #b9c0cc }
   </ol>
   <p>Las personas y publicaciones son de ejemplo. Todo vuelve al inicio al recargar esta página.</p>
 </section>
+</div>
+<!-- DATOS -->
 <script>
 {
-  const stage = document.getElementById('stage'), small = matchMedia('(max-width: 639px)')
-  let w = 390, h = 844, look = 'light'
-  // app.html usa el nombre del marco para saber quién es: 1 es Cata y 2 es Nico.
+  const $ = id => document.getElementById(id), stage = $('stage')
+  let w = 390, h = 844, look = 'light', timer
+  // Muestra cualquier falla en pantalla, para no dejar nunca una página vacía.
+  const fail = e => {
+    const why = e && (e.message || (e.reason && (e.reason.message || e.reason)) || e)
+    let p = $('estado')
+    if (!p) { p = document.createElement('p'); p.id = 'estado'; document.body.prepend(p) }
+    p.textContent = 'No se pudo abrir la app. Manda una captura de este mensaje: ' + why
+  }
+  const mount = doc => {
+    const css = doc.createElement('style'), root = doc.createElement('div'), js = doc.createElement('script')
+    css.textContent = $('datos-estilo').textContent; root.id = 'root'; js.type = 'module'; js.textContent = $('datos-app').textContent
+    doc.head.append(css); doc.body.append(root, js)
+  }
+  // En un celular la app ocupa toda la página, sin marcos.
+  const direct = () => {
+    clearTimeout(timer); delete window.gms4all
+    $('ambiente').remove(); $('marco').remove()
+    document.documentElement.style.background = ''
+    addEventListener('error', fail); addEventListener('unhandledrejection', fail)
+    mount(document)
+    const wait = setInterval(() => { if (document.querySelector('.top')) { clearInterval(wait); const p = $('estado'); if (p) p.remove() } }, 100)
+  }
+  const paint = f => { const r = f.contentDocument && f.contentDocument.documentElement; if (r) { r.style.scrollbarWidth = 'none'; r.dataset.look = look } }
   const add = (id, name) => {
     const phone = document.createElement('div'), screen = document.createElement('div'), f = document.createElement('iframe')
     phone.className = 'phone'; screen.className = 'screen'
-    f.name = id; f.title = 'Teléfono de ' + name; f.src = './app.html'
-    f.onload = () => paint(f)
+    f.name = 'g4a-' + id; f.title = 'Teléfono de ' + name
+    f.srcdoc = '<!doctype html><html lang="es-CL"><meta name="viewport" content="width=device-width"><body>'
+    f.onload = () => { try { paint(f); mount(f.contentDocument) } catch (e) { direct() } }
     screen.append(f); phone.append(screen); stage.append(phone)
   }
-  const paint = f => { const r = f.contentDocument?.documentElement; if (r) { r.style.scrollbarWidth = 'none'; small.matches ? delete r.dataset.look : r.dataset.look = look } }
   const fit = () => {
-    if (!stage.children.length) add('1', 'Cata')
-    if (!small.matches && stage.children.length < 2) add('2', 'Nico')
-    const room = Math.min((document.documentElement.clientWidth - 40 - 36 - 44) / 2 / w, (innerHeight - stage.offsetTop - 50) / h)
-    const k = Math.min(1, Math.max(room, Math.min(.62, (document.documentElement.clientWidth - 120) / 2 / w)))
+    if (!stage.isConnected) return
+    const cw = document.documentElement.clientWidth
+    const k = Math.min(1, Math.max(Math.min((cw - 120) / 2 / w, (innerHeight - stage.offsetTop - 50) / h), Math.min(.62, (cw - 120) / 2 / w)))
     for (const f of stage.querySelectorAll('iframe')) {
       f.style.cssText = `width:${w}px;height:${h}px;transform:scale(${k})`
-      paint(f)
       f.parentNode.style.cssText = `width:${w * k}px;height:${h * k}px`
+      paint(f)
     }
   }
-  const pick = (group, on) => document.getElementById(group).addEventListener('click', e => {
+  const start = () => {
+    delete window.gms4all
+    stage.replaceChildren(); add('1', 'Cata'); add('2', 'Nico'); fit()
+    // Si los marcos no abren en este navegador, muestra la app directamente.
+    clearTimeout(timer)
+    timer = setTimeout(() => { if (![...stage.querySelectorAll('iframe')].every(f => f.contentDocument && f.contentDocument.querySelector('.top'))) direct() }, 20000)
+  }
+  const pick = (group, on) => $(group).addEventListener('click', e => {
     const b = e.target.closest('button')
     if (!b) return
     for (const x of b.parentNode.children) x.setAttribute('aria-pressed', x === b)
@@ -96,9 +121,13 @@ section p { max-width: 1080px; margin: 26px auto 0; color: #b9c0cc }
   })
   pick('size', d => { w = +d.w; h = +d.h })
   pick('look', d => { look = d.look })
-  document.getElementById('reset').addEventListener('click', () => { stage.replaceChildren(); delete window.gms4all; fit() })
+  $('reset').addEventListener('click', start)
+  $('una').addEventListener('click', direct)
   addEventListener('resize', fit)
-  fit()
+  try {
+    if (matchMedia('(max-width: 639px)').matches) direct()
+    else { $('estado').remove(); $('ambiente').hidden = false; start() }
+  } catch (e) { fail(e) }
 }
 </script>
 </body>
