@@ -602,3 +602,16 @@ test('liberar un número reasignado: la cuenta anterior queda sin él y otra pue
   assert.equal((await ana('POST', '/api/me/phone/verify', { ticket: sent.ticket, code: sent.test_code })).status, 200)
   assert.notEqual((await ana('POST', '/api/listings', {})).status, 403)
 })
+
+test('contacto de soporte: se edita en el panel y aparece cuando el número está en uso', async () => {
+  const { db, client, users: [ana, jefa] } = await setup('ana', 'jefa')
+  db.run(`UPDATE users SET admin = 1 WHERE email = 'jefa@x.cl'`)
+  const data = { email: 'o@x.cl', password: 'secreta123', name: 'Otra', phone: '912345678' }
+  assert.equal((await ana('PUT', '/api/admin/settings', { support: 'a@b.cl' })).status, 403)
+  assert.equal((await jefa('PUT', '/api/admin/settings', { support: 'cualquier cosa' })).status, 400)
+  assert.equal((await jefa('PUT', '/api/admin/settings', { support: 'ayuda@gms4all.cl' })).status, 200)
+  const r = await client()('POST', '/api/register', data)
+  assert.equal(r.status, 409)
+  assert.equal(r.data.support, 'ayuda@gms4all.cl')
+  assert.ok(r.data.error.includes('ayuda@gms4all.cl'))
+})

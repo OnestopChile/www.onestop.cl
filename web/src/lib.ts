@@ -15,7 +15,7 @@ import type { Delivery, Rates } from '../../server/kinds.ts'
 import type { Share } from '../../server/money.ts'
 export type Money = Share & { status: 'preview' | 'due' | 'held' | 'released' | 'refunded' | 'void' }
 export type Overview = {
-  rates: Rates; settings: { approve: boolean; review: boolean; holidays: string[] }; look: Look; tickets: Ticket[]; log: { id: number; action: string; created_at: number; name: string }[]
+  rates: Rates; settings: { approve: boolean; review: boolean; holidays: string[]; support: string }; look: Look; tickets: Ticket[]; log: { id: number; action: string; created_at: number; name: string }[]
   messages: { id: number; channel: 'email' | 'whatsapp'; to_address: string; subject: string; status: 'pendiente' | 'enviado' | 'error'; error: string; created_at: number; name: string }[]
   totals: { earned: number; pending: number; custody: number; completed: number; users: number; tickets: number; disputes: number; late: number; releases: number; waiting: number }
   trades: { id: number; status: string; dispute: string; created_at: number; title: string; owner: string; proposer: string; cash: number; owner_id: number; proposer_id: number; late: boolean; release: boolean; photos: { name: string; file: string }[]

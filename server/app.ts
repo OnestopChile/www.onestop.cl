@@ -125,7 +125,11 @@ export function createApp(db: Db, opt: Options) {
 
   // ----- Cuenta -----
   /** Un teléfono, una cuenta: también las dadas de baja conservan el suyo. */
-  const freePhone = (phone: string) => { if (db.get('SELECT 1 FROM users WHERE phone = ?', phone)) throw new ApiError(409, 'Ya existe una cuenta con ese teléfono') }
+  const freePhone = (phone: string) => {
+    if (!db.get('SELECT 1 FROM users WHERE phone = ?', phone)) return
+    const { support } = admins.getSettings(db)
+    throw new ApiError(409, 'Ya existe una cuenta con ese teléfono' + (support ? `. Si el número es tuyo, escríbenos a ${support}` : ''), { support })
+  }
   app.get('/api/me', c => {
     const me = c.get('me')
     if (!me) return c.json({ user: null })

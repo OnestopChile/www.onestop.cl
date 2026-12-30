@@ -78,6 +78,7 @@ function Users({ d, change }: Props) {
     await change(`users/${u.id}`, 'POST', { state }).then(reload, () => {})
   }
   return <>
+    <Support d={d} change={change} />
     <label className="check"><input type="checkbox" checked={d.settings.approve} onChange={e => change('settings', 'PUT', { approve: e.target.checked }).catch(() => {})} />Las cuentas nuevas necesitan mi aprobación</label>
     <input type="search" value={q} onChange={e => setQ(e.target.value)} placeholder="Buscar por nombre o correo" aria-label="Buscar personas" />
     {!data ? <Loading /> : <ul className="deals">{data.map(u => <li key={u.id}>
@@ -87,6 +88,16 @@ function Users({ d, change }: Props) {
         {u.state !== 'baja' && <button className="btn ghost" onClick={() => set(u, 'baja')}>{u.state === 'pendiente' ? 'Rechazar' : 'Dar de baja'}</button>}
         {u.phone && <button className="link" onClick={async () => { if (await ask(`¿Liberar el ${u.phone}? ${u.name} queda sin teléfono y otra cuenta podrá usarlo${u.state === 'baja' ? ', incluso la misma persona con otro correo' : ''}.`, 'Liberar número')) await change(`users/${u.id}/free-phone`, 'POST', {}).then(reload, () => {}) }}>Liberar número</button>}</div></li>)}</ul>}
   </>
+}
+
+function Support({ d, change }: Props) {
+  const [v, setV] = useState(d.settings.support), [saved, setSaved] = useState(false)
+  const save = (e: FormEvent) => { e.preventDefault(); change('settings', 'PUT', { support: v }).then(() => setSaved(true), () => {}) }
+  return <form className="form" onSubmit={save}>
+    <label>Contacto de soporte<input value={v} onChange={e => { setV(e.target.value); setSaved(false) }} maxLength={100} placeholder="Correo o WhatsApp" />
+      <small>Lo ve quien no puede registrarse porque su número ya está en uso.</small></label>
+    <button className="btn ghost" disabled={v.trim() === d.settings.support}>Guardar</button>{saved && <p className="muted small">Guardado.</p>}
+  </form>
 }
 
 function Listings({ change }: Props) {

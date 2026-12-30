@@ -16,8 +16,8 @@ const meta = (db: Db, key: string) => { const r = db.get('SELECT value FROM meta
 const setMeta = (db: Db, key: string, v: unknown) => db.run('INSERT OR REPLACE INTO meta (key, value) VALUES (?,?)', key, JSON.stringify(v))
 const log = (db: Db, me: number, action: string) => db.run('INSERT INTO admin_log (admin_id, action, created_at) VALUES (?,?,?)', me, action.slice(0, 200), Date.now())
 
-export type Settings = { approve: boolean; review: boolean; holidays: string[] }
-export const getSettings = (db: Db): Settings => ({ approve: false, review: true, holidays: HOLIDAYS, ...meta(db, 'settings') })
+export type Settings = { approve: boolean; review: boolean; holidays: string[]; support: string }
+export const getSettings = (db: Db): Settings => ({ approve: false, review: true, support: '', holidays: HOLIDAYS, ...meta(db, 'settings') })
 
 /** Apariencia que la administración puede cambiar. Vacío: se usa la que trae la app. */
 export const SLOTS = ['portada', 'inicio', 'catalogo', 'publicar', 'tratos', 'perfil', 'avisos', 'publicacion', 'registro'] as const
@@ -43,6 +43,12 @@ export function saveSettings(db: Db, me: number, b: Body) {
   if (b.review !== undefined) {
     next.review = b.review === true
     log(db, me, next.review ? 'Activó la revisión de cada pago' : 'Desactivó la revisión de cada pago')
+  }
+  if (b.support !== undefined) {
+    const v = text(b, 'support', 'Contacto de soporte', 100)
+    if (v && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v) && !/^\+?[\d\s().-]{8,20}$/.test(v)) throw bad('Escribe un correo o un número de WhatsApp')
+    next.support = v
+    log(db, me, v ? `Cambió el contacto de soporte a ${v}` : 'Quitó el contacto de soporte')
   }
   if (b.holidays !== undefined) {
     const list = b.holidays

@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react'
 import { Navigate, useSearchParams } from 'react-router-dom'
-import { REGIONS, api, useSession } from '../lib.ts'
+import { REGIONS, api, useSession, type HttpError } from '../lib.ts'
 import { askPermission } from '../notices.ts'
 import { Err } from '../ui.tsx'
 
@@ -15,9 +15,9 @@ export function Account({ start }: { start: 'login' | 'register' }) {
   const { refresh } = useSession()
   const [mode, setMode] = useState(start), [error, setError] = useState(''), [busy, setBusy] = useState(false)
   const [sent, setSent] = useState<Sent | null>(null)
-  const [code, setCode] = useState('')
+  const [code, setCode] = useState(''), [support, setSupport] = useState('')
   const reg = mode === 'register'
-  const run = async (fn: () => Promise<void>) => { setBusy(true); setError(''); try { await fn() } catch (err) { setError((err as Error).message) } setBusy(false) }
+  const run = async (fn: () => Promise<void>) => { setBusy(true); setError(''); setSupport(''); try { await fn() } catch (err) { setError((err as Error).message); setSupport((err as HttpError).data?.support ?? '') } setBusy(false) }
   const submit = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault()
     const data = Object.fromEntries(new FormData(e.currentTarget))
@@ -43,6 +43,7 @@ export function Account({ start }: { start: 'login' | 'register' }) {
       <label>Comuna<input name="comuna" maxLength={60} /></label></div>}
     {reg && <p className="muted small">Tu correo nunca se muestra. Tu teléfono solo lo ve la otra persona cuando cierran un trato. Al crear la cuenta aceptas recibir avisos de tus tratos por correo y WhatsApp.</p>}
     <Err>{error}</Err>
+    {support && <a className="btn ghost" href={support.includes('@') ? `mailto:${support}` : `https://wa.me/${support.replace(/\D/g, '')}`} target="_blank" rel="noopener noreferrer">{support.includes('@') ? 'Escribir a soporte' : 'Escribir a soporte por WhatsApp'}</a>}
     <button className="btn cta" disabled={busy}>{reg ? 'Enviarme el código' : 'Entrar'}</button>
     <button type="button" className="link" onClick={() => { setMode(reg ? 'login' : 'register'); setError('') }}>{reg ? 'Ya tengo cuenta' : 'Crear una cuenta nueva'}</button>
   </form>
