@@ -19,6 +19,13 @@ npm test
 
 Intereses, idiomas y gustos se guardan solo en el teléfono.
 
+## Compartir
+
+- **Entre usuarios:** con cuenta (usuario y clave). Solo se envían noticias que el servidor encontró.
+- **Fuera de la app:** WhatsApp, correo, el menú del teléfono y copiar enlace. Para Instagram y TikTok se genera una imagen.
+- Cuentas y envíos quedan en `var/hallazgo.db` (o donde diga `HALLAZGO_DB`). Respáldalo.
+- No hay recuperación de clave ni bloqueo de usuarios todavía.
+
 ## Pendiente
 
 - Sumar una fuente de estudios revisados para física, clima y arqueología.

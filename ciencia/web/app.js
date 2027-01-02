@@ -1,5 +1,6 @@
 import { TEMAS, IDIOMAS } from './temas.js';
 import { aprender, reordenar } from './gustos.js';
+import { enlaces, imagen } from './compartir.js';
 
 const leer = (k, def) => { try { return JSON.parse(localStorage.getItem(k)) ?? def; } catch { return def; } };
 const guardar = (k, v) => localStorage.setItem(k, JSON.stringify(v));
@@ -67,6 +68,97 @@ function preguntas(paso = 0, borrador = perfil ?? { temas: [], propios: '', idio
     paso > 0 && el('button', { onclick: () => preguntas(paso - 1, borrador) }, 'Atrás')));
 }
 
+// Devuelve los datos o lanza el mensaje de error del servidor.
+async function api(ruta, datos) {
+  const r = await fetch(`/api/${ruta}`, datos && { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(datos) });
+  const respuesta = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(respuesta.error ?? 'No se pudo completar.');
+  return respuesta;
+}
+
+function formularioCuenta(alEntrar) {
+  const nombre = el('input', { placeholder: 'Usuario', autocomplete: 'username', autocapitalize: 'none' });
+  const clave = el('input', { type: 'password', placeholder: 'Clave (8 o más)', autocomplete: 'current-password' });
+  const error = el('p', { class: 'error', role: 'alert' });
+  const ir = async (ruta) => {
+    try { await api(ruta, { nombre: nombre.value, clave: clave.value }); alEntrar(); }
+    catch (e) { error.textContent = e.message; }
+  };
+  return el('div', { class: 'cuenta' }, el('p', {}, 'Para enviar y recibir noticias dentro de la app, entra o crea una cuenta.'),
+    nombre, clave, error,
+    el('button', { class: 'principal', onclick: () => ir('entrar') }, 'Entrar'),
+    el('button', { onclick: () => ir('registro') }, 'Crear cuenta'));
+}
+
+async function compartir(x) {
+  const hoja = el('dialog', { class: 'hoja' });
+  const estado = el('p', { role: 'status' });
+  const interno = el('div');
+  const cerrar = () => hoja.close();
+  hoja.addEventListener('close', () => { hoja.remove(); if (pantalla === 'compartidos') pintar(); });
+
+  const conCuenta = () => {
+    const para = el('input', { placeholder: '@usuario', autocapitalize: 'none' });
+    interno.replaceChildren(el('div', { class: 'enviar' }, para, el('button', { class: 'principal', onclick: async () => {
+      try { await api('enviar', { para: para.value, noticia: x.id }); estado.textContent = 'Enviado.'; para.value = ''; }
+      catch (e) { estado.textContent = e.message; }
+    } }, 'Enviar')));
+  };
+
+  // La imagen se prepara al abrir para que el menú del teléfono salga apenas se toca.
+  const archivo = imagen(x).catch(() => null);
+  const historia = async () => {
+    const f = await archivo;
+    if (!f) return (estado.textContent = 'No se pudo crear la imagen.');
+    try {
+      if (navigator.canShare?.({ files: [f] })) return await navigator.share({ files: [f], text: x.enlace });
+    } catch (e) {
+      if (e.name === 'AbortError') return;
+    }
+    const url = URL.createObjectURL(f);
+    el('a', { href: url, download: f.name }).click();
+    setTimeout(() => URL.revokeObjectURL(url), 10000);
+    estado.textContent = 'Imagen descargada: súbela desde Instagram o TikTok.';
+  };
+  const copiar = async () => {
+    try { await navigator.clipboard.writeText(x.enlace); estado.textContent = 'Enlace copiado.'; }
+    catch { estado.textContent = x.enlace; }
+  };
+  const externo = (texto, href) => el('a', { class: 'accion', href, target: '_blank', rel: 'noopener noreferrer' }, texto);
+
+  hoja.append(
+    el('h2', {}, 'Compartir'), interno,
+    externo('WhatsApp', enlaces(x).whatsapp),
+    externo('Correo', enlaces(x).correo),
+    el('button', { class: 'accion', onclick: historia }, 'Instagram / TikTok (como imagen)'),
+    ...(navigator.share ? [el('button', { class: 'accion', onclick: () => navigator.share({ title: x.titulo, url: x.enlace }).catch(() => {}) }, 'Otras apps…')] : []),
+    el('button', { class: 'accion', onclick: copiar }, 'Copiar enlace'),
+    estado,
+    el('button', { onclick: cerrar }, 'Cerrar'));
+  document.body.append(hoja);
+  hoja.showModal();
+  try { (await api('yo')).nombre ? conCuenta() : interno.replaceChildren(formularioCuenta(conCuenta)); }
+  catch { interno.replaceChildren(); }
+}
+
+async function compartidos() {
+  vista.replaceChildren(el('p', { class: 'estado' }, 'Cargando…'));
+  try {
+    const { nombre } = await api('yo');
+    const items = nombre ? (await api('recibidos')).items : [];
+    if (pantalla !== 'compartidos') return;
+    if (!nombre) return vista.replaceChildren(el('section', { class: 'preguntas' }, formularioCuenta(compartidos)));
+    const salir = async (ruta) => { await api(ruta, {}).catch(() => {}); compartidos(); };
+    vista.replaceChildren(
+      el('div', { class: 'perfil' }, el('b', {}, `@${nombre}`),
+        el('button', { onclick: () => salir('salir') }, 'Salir'),
+        el('button', { class: 'error', onclick: () => confirm('¿Borrar tu cuenta y tus envíos? No se puede deshacer.') && salir('borrar-cuenta') }, 'Borrar cuenta')),
+      ...(items.length ? items.map(publicacion) : [el('p', { class: 'estado' }, 'Nadie te ha enviado noticias todavía. Dile a otros tu nombre de usuario.')]));
+  } catch {
+    if (pantalla === 'compartidos') vista.replaceChildren(el('p', { class: 'estado' }, 'No se pudo cargar. Revisa tu conexión.'));
+  }
+}
+
 async function cargar() {
   const mio = ++pedido;
   vista.replaceChildren(el('p', { class: 'estado' }, 'Buscando logros científicos…'));
@@ -80,6 +172,7 @@ async function cargar() {
     const datos = await r.json();
     if (mio !== pedido) return;
     cola = reordenar(datos.items.filter((x) => !vistos.includes(x.id)), pesos);
+    if (pantalla !== 'inicio') return;
     aviso = datos.caidas.length ? `Sin respuesta de: ${datos.caidas.join(', ')}` : '';
     pintar();
   } catch {
@@ -102,17 +195,19 @@ function decidir(item, gusta) {
 function publicacion(x) {
   const t = tema(x.temas[0]);
   return el('article', { class: 'post', 'data-tema': t.id },
+    x.enviadoPor && el('p', { class: 'enviado' }, `@${x.enviadoPor} te envió esto`),
     el('div', { class: 'autor' }, el('span', { class: 'anillo' }, el('span', {}, t.icono)),
       el('div', {}, el('b', {}, x.fuente), el('small', {}, `${x.fecha} · ${x.tipo === 'estudio' ? 'Revisado por pares' : 'Fuente reconocida'}${x.publicidad ? ' · su sitio tiene anuncios' : ''}`))),
     el('div', { class: 'portada' }, x.imagen ? el('img', { src: x.imagen, alt: '', draggable: 'false' }) : el('span', {}, t.icono)),
     el('div', { class: 'texto' }, el('h2', {}, x.titulo), el('p', {}, x.resumen),
-      el('a', { href: x.enlace, target: '_blank', rel: 'noopener noreferrer' }, 'Leer en la fuente ↗')));
+      el('a', { href: x.enlace, target: '_blank', rel: 'noopener noreferrer' }, 'Leer en la fuente ↗'),
+      el('button', { class: 'compartir', onclick: () => compartir(x) }, '➤ Compartir')));
 }
 
 function deslizable(nodo, item) {
   let x0 = null, dx = 0;
   const soltar = () => { x0 = null; dx = 0; nodo.style.transform = ''; nodo.classList.remove('si', 'no'); };
-  nodo.addEventListener('pointerdown', (e) => { if (e.isPrimary && !e.target.closest('a')) x0 = e.clientX; });
+  nodo.addEventListener('pointerdown', (e) => { if (e.isPrimary && !e.target.closest('a, button')) x0 = e.clientX; });
   nodo.addEventListener('pointermove', (e) => {
     if (x0 === null || !e.isPrimary) return;
     dx = e.clientX - x0;
@@ -129,6 +224,7 @@ function deslizable(nodo, item) {
 function pintar() {
   for (const b of document.querySelectorAll('nav button')) b.classList.toggle('activo', b.dataset.ir === pantalla);
   if (pantalla === 'ajustes') return preguntas();
+  if (pantalla === 'compartidos') return compartidos();
   if (pantalla === 'guardados') {
     return vista.replaceChildren(...(gustados.length ? gustados.map(publicacion) : [el('p', { class: 'estado' }, 'Aún no marcas nada. Desliza a la derecha lo que te guste.')]));
   }
@@ -157,7 +253,7 @@ document.querySelector('nav').addEventListener('click', (e) => {
 });
 document.querySelector('#recargar').addEventListener('click', () => { if (perfil) { pantalla = 'inicio'; cargar(); } });
 document.addEventListener('keydown', (e) => {
-  if (pantalla !== 'inicio' || !['ArrowLeft', 'ArrowRight'].includes(e.key)) return;
+  if (pantalla !== 'inicio' || document.querySelector('dialog') || !['ArrowLeft', 'ArrowRight'].includes(e.key)) return;
   vista.querySelector(e.key === 'ArrowRight' ? '.gustar' : '.rechazar')?.click();
 });
 
