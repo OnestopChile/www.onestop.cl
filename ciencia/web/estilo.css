@@ -41,7 +41,9 @@ input:not([type=radio]) { font: inherit; padding: 10px; border: 1px solid #dbdbd
 .enviado { padding: 8px 12px; background: #eef6ff; font-size: 13px; }
 .hoja { width: min(100%, 480px); max-height: 90dvh; margin: auto auto 0; padding: 20px; border: 0; border-radius: 16px 16px 0 0; }
 .hoja[open] { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; } .hoja::backdrop { background: #0007; }
-.accion { display: block; padding: 12px; border: 1px solid #dbdbdb; border-radius: 10px; text-align: center; color: inherit; text-decoration: none; }
+.redes { display: flex; justify-content: space-between; padding: 6px 0; }
+.red { display: grid; place-items: center; width: 44px; height: 44px; color: #262626; }
+.red svg { width: 30px; height: 30px; }
 .cuenta { display: grid; gap: 8px; }
 .enviar { display: flex; gap: 8px; } .enviar input { flex: 1; min-width: 0; }
 .perfil { display: flex; gap: 16px; align-items: center; padding: 10px 14px; background: #fff; } .perfil b { flex: 1; }

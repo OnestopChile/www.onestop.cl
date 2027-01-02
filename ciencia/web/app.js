@@ -1,6 +1,7 @@
 import { TEMAS, IDIOMAS } from './temas.js';
 import { aprender, reordenar } from './gustos.js';
 import { enlaces, imagen } from './compartir.js';
+import { logo } from './logos.js';
 
 const leer = (k, def) => { try { return JSON.parse(localStorage.getItem(k)) ?? def; } catch { return def; } };
 const guardar = (k, v) => localStorage.setItem(k, JSON.stringify(v));
@@ -124,15 +125,20 @@ async function compartir(x) {
     try { await navigator.clipboard.writeText(x.enlace); estado.textContent = 'Enlace copiado.'; }
     catch { estado.textContent = x.enlace; }
   };
-  const externo = (texto, href) => el('a', { class: 'accion', href, target: '_blank', rel: 'noopener noreferrer' }, texto);
+  // Solo logotipos; el nombre queda para lectores de pantalla y al dejar el cursor encima.
+  const rotulo = (nombre) => ({ class: 'red', 'aria-label': nombre, title: nombre });
+  const externo = (nombre, icono, href) => el('a', { ...rotulo(nombre), href, target: '_blank', rel: 'noopener noreferrer' }, logo(icono));
+  const boton = (nombre, icono, accion) => el('button', { ...rotulo(nombre), onclick: accion }, logo(icono));
 
   hoja.append(
     el('h2', {}, 'Compartir'), interno,
-    externo('WhatsApp', enlaces(x).whatsapp),
-    externo('Correo', enlaces(x).correo),
-    el('button', { class: 'accion', onclick: historia }, 'Instagram / TikTok (como imagen)'),
-    ...(navigator.share ? [el('button', { class: 'accion', onclick: () => navigator.share({ title: x.titulo, url: x.enlace }).catch(() => {}) }, 'Otras apps…')] : []),
-    el('button', { class: 'accion', onclick: copiar }, 'Copiar enlace'),
+    el('div', { class: 'redes' },
+      externo('WhatsApp', 'whatsapp', enlaces(x).whatsapp),
+      externo('Correo', 'correo', enlaces(x).correo),
+      boton('Instagram', 'instagram', historia),
+      boton('TikTok', 'tiktok', historia),
+      navigator.share && boton('Otras apps', 'otras', () => navigator.share({ title: x.titulo, url: x.enlace }).catch(() => {})),
+      boton('Copiar enlace', 'copiar', copiar)),
     estado,
     el('button', { onclick: cerrar }, 'Cerrar'));
   document.body.append(hoja);

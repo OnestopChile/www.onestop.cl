@@ -10,6 +10,7 @@ const ARCHIVOS = {
   '/app.js': ['app.js', 'text/javascript'],
   '/temas.js': ['temas.js', 'text/javascript'],
   '/compartir.js': ['compartir.js', 'text/javascript'],
+  '/logos.js': ['logos.js', 'text/javascript'],
   '/gustos.js': ['gustos.js', 'text/javascript'],
   '/estilo.css': ['estilo.css', 'text/css'],
   '/manifest.webmanifest': ['manifest.webmanifest', 'application/manifest+json'],
