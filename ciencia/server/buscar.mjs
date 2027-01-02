@@ -64,7 +64,7 @@ export function ordenar(items, { temas, idiomas, fecha, publicidad }) {
   for (const x of items) {
     if (!x.titulo || !x.enlace || !x.fecha || x.fecha < desde || x.fecha > hasta) continue;
     if (!idiomas.includes(x.idioma) || (x.publicidad && !publicidad)) continue;
-    if (PATROCINADO.test(`${x.titulo} ${x.resumen}`)) continue;
+    if (PATROCINADO.test(`${x.titulo} ${x.resumen}`) || /^APOD:/.test(x.titulo)) continue; // APOD: foto diaria, no es un logro
     const clave = simple(x.titulo);
     if (vistos.has(clave) || vistos.has(x.id)) continue;
     const texto = simple(`${x.titulo} ${x.resumen}`);
