@@ -11,7 +11,7 @@ npm test
 
 ## Qué busca
 
-- **Estudios:** revistas con revisión por pares, vía Europe PMC y Crossref. Se descartan preprints y artículos retractados.
+- **Estudios:** artículos de revistas indexadas en PubMed (vía Europe PMC). Se descartan preprints y retractados. Cubre sobre todo salud y biología; espacio y física llegan por las noticias.
 - **Noticias:** solo la lista de `server/fuentes.mjs`.
 - **Ventana:** desde 4 días antes de hoy hasta 1 después.
 - **Publicidad:** la app no tiene anuncios. Las fuentes cuyo sitio los muestra solo se consultan si la persona lo permite.
@@ -21,5 +21,6 @@ Intereses, idiomas y gustos se guardan solo en el teléfono.
 
 ## Pendiente
 
-- Comprobar cada fuente contra internet (las pruebas usan respuestas simuladas).
+- Sumar una fuente de estudios revisados para física, clima y arqueología.
+- Más fuentes de noticias en portugués, francés, alemán e italiano (hoy esos idiomas solo traen estudios).
 - Publicar en un servidor con HTTPS para instalarla en el teléfono desde el navegador.

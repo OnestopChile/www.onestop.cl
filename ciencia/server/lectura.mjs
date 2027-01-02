@@ -48,7 +48,7 @@ const ISO3 = { eng: 'en', spa: 'es', por: 'pt', fre: 'fr', fra: 'fr', ger: 'de',
 
 export function leerEuropePmc(json, tema) {
   return (json?.resultList?.result ?? [])
-    .filter((r) => r.source !== 'PPR' && r.journalInfo?.journal?.title)
+    .filter((r) => r.source === 'MED' && r.journalInfo?.journal?.title)
     .filter((r) => !/retract|preprint/i.test((r.pubTypeList?.pubType ?? []).join(' ')))
     .map((r) => ({
       id: r.doi ? `doi:${r.doi.toLowerCase()}` : `${r.source}:${r.id}`,
@@ -63,27 +63,4 @@ export function leerEuropePmc(json, tema) {
       publicidad: false,
       tipo: 'estudio',
     }));
-}
-
-export function leerCrossref(json, tema, idioma) {
-  return (json?.message?.items ?? [])
-    .filter((r) => r.type === 'journal-article' && r['container-title']?.[0] && r.abstract)
-    .filter((r) => !(r['updated-by'] ?? []).some((u) => /retract|withdraw/i.test(u.type)))
-    .filter((r) => !/retract|withdrawn/i.test(r.title?.[0] ?? ''))
-    .map((r) => {
-      const [a, m = 1, d = 1] = r.published?.['date-parts']?.[0] ?? [];
-      return {
-        id: `doi:${r.DOI.toLowerCase()}`,
-        titulo: limpiar(r.title?.[0]),
-        resumen: limpiar(r.abstract).replace(/^(abstract|resumen)\s*/i, '').slice(0, 900),
-        enlace: `https://doi.org/${r.DOI}`,
-        imagen: '',
-        fecha: a ? dia(Date.UTC(a, m - 1, d)) : '',
-        fuente: limpiar(r['container-title'][0]),
-        idioma: r.language?.slice(0, 2) ?? idioma,
-        temas: [tema],
-        publicidad: false,
-        tipo: 'estudio',
-      };
-    });
 }

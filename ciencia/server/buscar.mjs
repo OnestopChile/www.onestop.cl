@@ -1,6 +1,6 @@
 import { TEMAS, AFINES, IDIOMAS } from '../web/temas.js';
 import { NOTICIAS } from './fuentes.mjs';
-import { leerRss, leerEuropePmc, leerCrossref } from './lectura.mjs';
+import { leerRss, leerEuropePmc } from './lectura.mjs';
 
 export const DIAS = 4; // "alrededor de hoy": desde 4 días antes hasta 1 después (husos horarios)
 const PATROCINADO = /\b(sponsored|advertorial|patrocinad[oa]|publirreportaje|promoted content|partner content)\b/i;
@@ -45,25 +45,12 @@ export function consultas({ temas, idiomas, publicidad, fecha }) {
       const termino = tema.terminos[idioma];
       const pmc = new URL('https://www.ebi.ac.uk/europepmc/webservices/rest/search');
       pmc.search = new URLSearchParams({
-        query: `(TITLE:"${termino}" OR ABSTRACT:"${termino}") AND FIRST_PDATE:[${desde} TO ${hasta}] AND LANG:"${ISO3[idioma]}" NOT SRC:PPR`,
+        query: `(TITLE:"${termino}" OR ABSTRACT:"${termino}") AND FIRST_PDATE:[${desde} TO ${hasta}] AND LANG:"${ISO3[idioma]}" SRC:MED`,
         resultType: 'core',
         format: 'json',
         pageSize: '15',
       });
       lista.push({ nombre: 'Europe PMC', url: pmc.href, leer: async (r) => leerEuropePmc(await r.json(), tema.id) });
-
-      const cr = new URL('https://api.crossref.org/works');
-      cr.search = new URLSearchParams({
-        'query.bibliographic': termino,
-        filter: `from-pub-date:${desde},until-pub-date:${hasta},type:journal-article,has-abstract:true`,
-        rows: '15',
-      });
-      lista.push({
-        nombre: 'Crossref',
-        url: cr.href,
-        // Crossref no filtra por idioma: se descarta lo que declare uno que la persona no habla.
-        leer: async (r) => leerCrossref(await r.json(), tema.id, idioma).filter((x) => idiomas.includes(x.idioma)),
-      });
     }
   }
   return lista;

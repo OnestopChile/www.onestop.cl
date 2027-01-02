@@ -16,14 +16,9 @@ const pmc = { resultList: { result: [
   { id: '2', source: 'PPR', title: 'Preprint sin revisar', firstPublicationDate: '2027-01-01' },
   { id: '3', source: 'MED', title: 'Retirado', firstPublicationDate: '2027-01-01', journalInfo: { journal: { title: 'R' } }, pubTypeList: { pubType: ['Retracted Publication'] } },
 ] } };
-const crossref = { message: { items: [
-  { type: 'journal-article', DOI: '10.1/a', title: ['El mismo estudio, repetido'], abstract: 'x', 'container-title': ['R'], published: { 'date-parts': [[2027, 1, 1]] } },
-  { type: 'posted-content', DOI: '10.1/p', title: ['Preprint'], abstract: 'x' },
-] } };
 
 const falso = async (url) => {
   if (url.includes('ebi.ac.uk')) return Response.json(pmc);
-  if (url.includes('crossref')) return Response.json(crossref);
   if (url.includes('nasa.gov')) return new Response(rss);
   return new Response('', { status: 503 });
 };
