@@ -1,0 +1,2 @@
+{ "name": "Hallazgo", "short_name": "Hallazgo", "lang": "es", "start_url": "/", "display": "standalone",
+  "background_color": "#fafafa", "theme_color": "#ffffff", "icons": [{ "src": "/icono.svg", "sizes": "any", "type": "image/svg+xml" }] }
